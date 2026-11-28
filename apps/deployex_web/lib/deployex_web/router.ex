@@ -5,6 +5,8 @@ defmodule DeployexWeb.Router do
   import DeployexWeb.UserAuth
   import Observer.Web.Router
 
+  alias DeployexWeb.Oban.Dashboard, as: ObanDashboard
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -100,22 +102,24 @@ defmodule DeployexWeb.Router do
     # here because the macro fixes the path and the Oban instance at compile time, and both
     # depend on the application, see DeployexWeb.Oban.Dashboard. A read-only user gets it too,
     # and Oban Web lets it look only, see DeployexWeb.Oban.Resolver
-    scope "/oban-dash/:app", alias: false, as: false do
+    scope "/", alias: false, as: false do
       live_session :oban_dashboard,
         on_mount: [
           {DeployexWeb.UserAuth, :ensure_authenticated},
-          DeployexWeb.Oban.Dashboard,
+          ObanDashboard,
           Oban.Web.Authentication
         ],
-        session: {DeployexWeb.Oban.Dashboard, :session, []},
+        # Oban Web reads the first argument as the path its assets are served under
+        session: {ObanDashboard, :session, [ObanDashboard.assets_path()]},
         root_layout: {Oban.Web.Layouts, :root} do
-        get "/css-:md5", Oban.Web.Assets, :css, as: :oban_web_asset
-        get "/js-:md5", Oban.Web.Assets, :js, as: :oban_web_asset
-        get "/fonts/inter-:md5", Oban.Web.Assets, :font, as: :oban_web_font
+        # The same for every application, so they are not under the name of one
+        get "/oban-assets/css-:md5", Oban.Web.Assets, :css, as: :oban_web_asset
+        get "/oban-assets/js-:md5", Oban.Web.Assets, :js, as: :oban_web_asset
+        get "/oban-assets/fonts/inter-:md5", Oban.Web.Assets, :font, as: :oban_web_font
 
-        live "/", Oban.Web.DashboardLive, :home, as: :oban_dashboard
-        live "/:page", Oban.Web.DashboardLive, :index, as: :oban_dashboard
-        live "/:page/:id", Oban.Web.DashboardLive, :show, as: :oban_dashboard
+        live "/oban-dash/:app", Oban.Web.DashboardLive, :home, as: :oban_dashboard
+        live "/oban-dash/:app/:page", Oban.Web.DashboardLive, :index, as: :oban_dashboard
+        live "/oban-dash/:app/:page/:id", Oban.Web.DashboardLive, :show, as: :oban_dashboard
       end
     end
   end

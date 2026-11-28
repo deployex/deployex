@@ -19,10 +19,20 @@ defmodule DeployexWeb.Oban.Dashboard do
   def path(app), do: "/oban-dash/#{app}"
 
   @doc """
-  The session Oban Web mounts with, the same `oban_dashboard/2` builds.
+  The path the assets of Oban Web are served under, the same for every application.
   """
-  @spec session(Plug.Conn.t()) :: map()
-  def session(conn) do
+  @spec assets_path() :: String.t()
+  def assets_path, do: "/oban-assets"
+
+  @doc """
+  The session Oban Web mounts with, the same `oban_dashboard/2` builds.
+
+  The second argument is `assets_path/0`. It is not used here: the layout of Oban Web
+  reads it from the options of the live session, where `oban_dashboard/2` puts the path
+  of the dashboard.
+  """
+  @spec session(Plug.Conn.t(), String.t()) :: map()
+  def session(conn, _assets_path) do
     app = conn.path_params["app"]
 
     instance =

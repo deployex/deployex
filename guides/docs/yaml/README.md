@@ -299,7 +299,7 @@ applications:
       path: "vaults/production/items/myphoenixapp"
 
     # Oban (optional). Shows the background jobs of the application in the Oban page of the
-    # dashboard, read from its database. See "Application Oban"
+    # dashboard, read from its database. See "Application Oban" and the Oban guide
     oban:
       database_url_env: "DATABASE_URL" # Environment variable that holds the address of the database (default: DATABASE_URL)
       ssl: true                        # Connect with TLS (default: false)
@@ -626,25 +626,12 @@ A liveness probe should never check an external dependency, such as a database o
 
 #### Application Oban
 
-An application that runs background jobs with [Oban](https://hexdocs.pm/oban) can have them in the dashboard: the **Oban** page shows [Oban Web](https://hexdocs.pm/oban_web) for each application that has an `oban` section, and is not offered when none has one. `oban: {}` takes every default.
-
-DeployEx does not ask the node of the application for the jobs. They are rows in its database, and what the page does to a queue or to a running job travels through that database too. So the page works while the application restarts or is being deployed, and any DeployEx connected to the same database shows the same jobs.
+An application that runs background jobs with [Oban](https://hexdocs.pm/oban) can have them in the dashboard: the **Oban** page shows [Oban Web](https://hexdocs.pm/oban_web) for each application that has an `oban` section, and is not offered when none has one. `oban: {}` takes every default. DeployEx reads the jobs from the database of the application, not from its node. See the [Oban guide](../oban/README.md) for what a user can do there and what the application needs.
 
 - `database_url_env` - The environment variable that holds the address of the database, `DATABASE_URL` by default. The address itself is never written in the YAML. DeployEx looks for the variable where the application gets it from: its `secrets`, then its `env`, then the environment DeployEx runs with.
 - `ssl` - Connects with TLS and checks the certificate of the database, against the CAs of the system or against `cacertfile` when it is set.
 - `pool_size` - The connections DeployEx keeps open to the database, 2 by default. It opens one more to listen for notifications. They are opened the first time the page of the application is visited, so an application nobody looks at costs none.
 - `prefix` - The schema the Oban tables are in, when the application sets a `prefix` for Oban.
-
-What to know before turning it on:
-
-- **DeployEx connects with the user of the application**, so it can change its jobs. An admin of DeployEx can pause and scale queues, and cancel, retry, edit and delete jobs. A read-only user sees the jobs and their arguments and can change nothing. Each change is logged with the user and the application.
-- **DeployEx never runs a job.** Its Oban instance has no queue and no plugin, and is never the leader, so the cron, the pruner and the lifeline of the application keep running where they are.
-- **The application needs `oban_met`** for the queues page and the counters. It comes with `oban_web`, so an application that mounts Oban Web already has it. Without it the jobs are listed, and the page says that no node reports its queues.
-- **The notifier of the application has to be the Postgres one**, which is the default. With `Oban.Notifiers.PG` what the page does never reaches the application, since DeployEx is not in its cluster.
-- **A connection pooler in transaction mode**, such as PgBouncer, does not carry notifications. Point `database_url_env` at a variable with the direct address.
-- Postgres only, and the Oban version of the application has to be one DeployEx can read: DeployEx is built with Oban 2.24 and Oban Web 2.13.
-
-When the database does not answer, or has no Oban tables, the page says so and closes its connections again.
 
 #### Application Certificates
 

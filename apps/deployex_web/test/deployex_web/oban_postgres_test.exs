@@ -26,6 +26,14 @@ defmodule DeployexWeb.ObanPostgresTest do
     def down, do: Oban.Migration.down(version: 1)
   end
 
+  # The same tables in a schema no application runs its jobs in
+  defmodule AddQuietOban do
+    use Ecto.Migration
+
+    def up, do: Oban.Migration.up(prefix: "quiet")
+    def down, do: Oban.Migration.down(prefix: "quiet", version: 1)
+  end
+
   defmodule Worker do
     use Oban.Worker, queue: :extra
 
@@ -47,6 +55,7 @@ defmodule DeployexWeb.ObanPostgresTest do
 
     Repo.put_dynamic_repo(@app_repo)
     Ecto.Migrator.up(Repo, 20_260_101_000_000, AddOban, log: false)
+    Ecto.Migrator.up(Repo, 20_260_101_000_001, AddQuietOban, log: false)
 
     start_supervised!(
       {Oban,
@@ -66,6 +75,7 @@ defmodule DeployexWeb.ObanPostgresTest do
     Application.put_env(:foundation, :applications, [
       application("myapp", url),
       application("other", url),
+      application("quiet", url, %Yaml.Oban{prefix: "quiet"}),
       application("empty", url, %Yaml.Oban{prefix: "no_such_schema"})
     ])
 
@@ -80,7 +90,8 @@ defmodule DeployexWeb.ObanPostgresTest do
   defp application(name, url, oban \\ %Yaml.Oban{}),
     do: %{name: name, env: ["DATABASE_URL=#{url}"], secrets: nil, oban: oban}
 
-  defp eventually(fun, tries \\ 50) do
+  # Oban can take five seconds to stop, see DeployexWeb.Oban.open/1
+  defp eventually(fun, tries \\ 150) do
     cond do
       fun.() -> true
       tries == 0 -> false
@@ -153,7 +164,16 @@ defmodule DeployexWeb.ObanPostgresTest do
       assert has_element?(view, ~s(#oban-frame[src="/oban-dash/myapp"]))
       refute has_element?(view, "#oban-error")
 
-      # The application here has no oban_met, so nothing reports its queues
+      # The application reports its queues, so there is nothing to say
+      assert eventually(fn -> not Targets.silent?(Targets.target("myapp")) end)
+      send(view.pid, :reports)
+      refute has_element?(view, "#oban-silent")
+    end
+
+    test "says when no node of the application reports its queues", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/oban?app=quiet")
+
+      assert has_element?(view, "#oban-frame")
       send(view.pid, :reports)
       assert has_element?(view, "#oban-silent")
     end
@@ -164,6 +184,16 @@ defmodule DeployexWeb.ObanPostgresTest do
       assert html =~ "DeployexWeb.Oban.Instance.Myapp"
       # Its links stay under the path of the application
       assert html =~ ~s(/oban-dash/myapp/queues)
+    end
+
+    test "the page of the dashboard loads its style and its script", %{conn: conn} do
+      html = conn |> get("/oban-dash/myapp") |> html_response(200)
+
+      assert [_all, css] = Regex.run(~r{href="(/oban-assets/css-[0-9a-f]+)"}, html)
+      assert [_all, js] = Regex.run(~r{src="(/oban-assets/js-[0-9a-f]+)"}, html)
+
+      assert conn |> get(css) |> response(200) =~ "font-family"
+      assert conn |> get(js) |> response(200) != ""
     end
 
     test "the instance the browser remembers from another application is not used",
