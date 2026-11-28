@@ -31,8 +31,7 @@ defmodule DeployexWeb.Layouts do
     # Offered when an application has an oban section in the YAML
     %{path: "/oban", label: "Oban", icon: "cube", oban: true},
     %{path: "/terminal", label: "Terminal", icon: "command-line", admin: true},
-    %{path: "/hotupgrade", label: "Hot Upgrade", icon: "arrow-up-circle", admin: true},
-    %{path: "/documentation", label: "Documentation", icon: "book-open"}
+    %{path: "/hotupgrade", label: "Hot Upgrade", icon: "arrow-up-circle", admin: true}
   ]
 
   @doc """
