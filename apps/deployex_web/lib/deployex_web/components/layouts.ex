@@ -28,8 +28,8 @@ defmodule DeployexWeb.Layouts do
     # One item for the Logs page, which switches between Live and History itself
     %{path: "/logs/live", label: "Logs", icon: "lines", section: "/logs/"},
     %{path: "/embedded-observer", label: "Observer Web", icon: "observer-web", admin: true},
-    # TRIAL ONLY - see DeployexWeb.Trial.MonitoredObanRepo
-    %{path: "/oban", label: "Oban", icon: "cube", admin: true},
+    # Offered when an application has an oban section in the YAML
+    %{path: "/oban", label: "Oban", icon: "cube", oban: true},
     %{path: "/terminal", label: "Terminal", icon: "command-line", admin: true},
     %{path: "/hotupgrade", label: "Hot Upgrade", icon: "arrow-up-circle", admin: true},
     %{path: "/documentation", label: "Documentation", icon: "book-open"}
@@ -81,7 +81,7 @@ defmodule DeployexWeb.Layouts do
     assigns =
       assigns
       |> assign(:admin?, admin?)
-      |> assign(:nav_items, Enum.filter(@nav_items, &(admin? or not Map.get(&1, :admin, false))))
+      |> assign(:nav_items, nav_items(admin?))
       |> assign(:version, Helper.deployex_version())
 
     ~H"""
@@ -215,6 +215,14 @@ defmodule DeployexWeb.Layouts do
   defp display_name(%{username: username}) when is_binary(username), do: username
   defp display_name(%{email: email}) when is_binary(email), do: email
   defp display_name(_user), do: "Unknown"
+
+  defp nav_items(admin?) do
+    oban? = DeployexWeb.Oban.targets() != []
+
+    Enum.filter(@nav_items, fn item ->
+      (admin? or not Map.get(item, :admin, false)) and (oban? or not Map.get(item, :oban, false))
+    end)
+  end
 
   # Two letters for the account button: "sam.miller@example.com" gives "SM", "admin" gives "AD"
   defp initials(user) do

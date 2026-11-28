@@ -149,3 +149,6 @@ config :phoenix, :plug_init_mode, :runtime
 # Enable helpful, but potentially expensive runtime checks
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
+
+# A database that is away is given up on quickly
+config :deployex_web, DeployexWeb.Oban, check_timeout: 300

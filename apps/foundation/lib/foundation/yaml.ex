@@ -308,6 +308,31 @@ defmodule Foundation.Yaml do
           }
   end
 
+  defmodule Oban do
+    @moduledoc """
+    How DeployEx reaches the database that holds the Oban jobs of a monitored application,
+    to show them in the Oban page of the dashboard.
+
+    The address is not written here: `database_url_env` names the environment variable
+    that holds it, read from the secrets of the application, then from its `env`, then from
+    the environment of DeployEx.
+    """
+
+    defstruct database_url_env: "DATABASE_URL",
+              ssl: false,
+              cacertfile: nil,
+              pool_size: 2,
+              prefix: "public"
+
+    @type t :: %__MODULE__{
+            database_url_env: String.t(),
+            ssl: boolean(),
+            cacertfile: String.t() | nil,
+            pool_size: pos_integer(),
+            prefix: String.t()
+          }
+  end
+
   defmodule Application do
     @moduledoc """
     Provides structure to define Application feature
@@ -326,7 +351,8 @@ defmodule Foundation.Yaml do
       :certificates,
       :secrets,
       readiness: %Foundation.Yaml.Readiness{},
-      liveness: nil
+      liveness: nil,
+      oban: nil
     ]
 
     @type t :: %__MODULE__{
@@ -342,7 +368,8 @@ defmodule Foundation.Yaml do
             certificates: [Foundation.Yaml.Certificate.t()],
             secrets: Foundation.Yaml.Secrets.t() | nil,
             readiness: Foundation.Yaml.Readiness.t(),
-            liveness: Foundation.Yaml.Liveness.t() | nil
+            liveness: Foundation.Yaml.Liveness.t() | nil,
+            oban: Foundation.Yaml.Oban.t() | nil
           }
   end
 
@@ -883,9 +910,74 @@ defmodule Foundation.Yaml do
         |> parse_readiness()
         |> check_probe_port("readiness", data)
         |> check_readiness_function(data["language"] || @default_language),
-      liveness: data["liveness"] |> parse_liveness() |> check_probe_port("liveness", data)
+      liveness: data["liveness"] |> parse_liveness() |> check_probe_port("liveness", data),
+      oban: parse_oban(data["oban"])
     }
   end
+
+  # The Oban page of the dashboard is offered only for an application that has this section
+  defp parse_oban(nil), do: nil
+
+  defp parse_oban(%{} = data) do
+    ssl = parse_oban_ssl(data["ssl"])
+
+    %Foundation.Yaml.Oban{
+      database_url_env: parse_oban_database_url_env(data["database_url_env"]),
+      ssl: ssl,
+      cacertfile: parse_oban_cacertfile(data["cacertfile"], ssl),
+      pool_size: parse_oban_pool_size(data["pool_size"]),
+      prefix: parse_oban_prefix(data["prefix"])
+    }
+  end
+
+  defp parse_oban(value),
+    do: raise("oban #{inspect(value)} not supported, expected a map, {} for the defaults")
+
+  defp parse_oban_database_url_env(nil), do: %Foundation.Yaml.Oban{}.database_url_env
+  defp parse_oban_database_url_env(key) when is_binary(key) and key != "", do: key
+
+  defp parse_oban_database_url_env(key),
+    do:
+      raise(
+        "oban database_url_env #{inspect(key)} not supported, expected the name of an " <>
+          "environment variable"
+      )
+
+  defp parse_oban_ssl(nil), do: %Foundation.Yaml.Oban{}.ssl
+  defp parse_oban_ssl(value) when is_boolean(value), do: value
+
+  defp parse_oban_ssl(value),
+    do: raise("oban ssl #{inspect(value)} not supported, expected a boolean")
+
+  defp parse_oban_cacertfile(nil, _ssl), do: nil
+  defp parse_oban_cacertfile(path, true) when is_binary(path) and path != "", do: path
+
+  defp parse_oban_cacertfile(path, true),
+    do: raise("oban cacertfile #{inspect(path)} not supported, expected the path of a file")
+
+  defp parse_oban_cacertfile(_path, false),
+    do: raise("oban cacertfile is set and ssl is not, set ssl: true to use it")
+
+  defp parse_oban_pool_size(nil), do: %Foundation.Yaml.Oban{}.pool_size
+  defp parse_oban_pool_size(size) when is_integer(size) and size > 0, do: size
+
+  defp parse_oban_pool_size(size),
+    do: raise("oban pool_size #{inspect(size)} not supported, expected an integer above 0")
+
+  # The prefix goes into SQL as an identifier, so only what is one is taken
+  defp parse_oban_prefix(nil), do: %Foundation.Yaml.Oban{}.prefix
+
+  defp parse_oban_prefix(prefix) when is_binary(prefix) do
+    if Regex.match?(~r/\A[a-z_][a-z0-9_]*\z/, prefix) do
+      prefix
+    else
+      raise "oban prefix #{inspect(prefix)} not supported, expected a schema name in lower case"
+    end
+  end
+
+  defp parse_oban_prefix(prefix),
+    do:
+      raise("oban prefix #{inspect(prefix)} not supported, expected a schema name in lower case")
 
   defp parse_application_secrets(nil), do: nil
 

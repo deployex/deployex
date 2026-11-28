@@ -42,6 +42,9 @@ defmodule Foundation.YamlTest do
   @yaml_peers_error "#{@file_paths}/deployex-peers-error.yaml"
   @yaml_shutdown "#{@file_paths}/deployex-shutdown.yaml"
   @yaml_shutdown_error "#{@file_paths}/deployex-shutdown-error.yaml"
+  @yaml_oban "#{@file_paths}/deployex-oban.yaml"
+  @yaml_oban_error "#{@file_paths}/deployex-oban-error.yaml"
+  @yaml_oban_prefix_error "#{@file_paths}/deployex-oban-prefix-error.yaml"
   @yaml_notifications_all "#{@file_paths}/deployex-notifications-all.yaml"
   @yaml_self_upgrade "#{@file_paths}/deployex-self-upgrade.yaml"
   @yaml_auth "#{@file_paths}/deployex-auth.yaml"
@@ -931,6 +934,54 @@ defmodule Foundation.YamlTest do
         assert_raise RuntimeError,
                      ~s(shutdown_timeout_ms "30s" not supported, expected milliseconds, 0 or more),
                      fn -> Yaml.load() end
+      end
+    end
+  end
+
+  describe "oban" do
+    test "parses the section, its defaults, and is nil when absent" do
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_oban end]}
+      ]) do
+        {:ok, config} = Yaml.load()
+
+        assert [
+                 %Foundation.Yaml.Oban{
+                   database_url_env: "MYAPP_DATABASE_URL",
+                   ssl: true,
+                   cacertfile: "/etc/ssl/certs/database-ca.pem",
+                   pool_size: 3,
+                   prefix: "jobs"
+                 },
+                 %Foundation.Yaml.Oban{
+                   database_url_env: "DATABASE_URL",
+                   ssl: false,
+                   cacertfile: nil,
+                   pool_size: 2,
+                   prefix: "public"
+                 },
+                 nil
+               ] == Enum.map(config.applications, & &1.oban)
+      end
+    end
+
+    test "refuses a cacertfile without ssl" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_oban_error end]}
+      ]) do
+        assert_raise RuntimeError,
+                     "oban cacertfile is set and ssl is not, set ssl: true to use it",
+                     fn -> Yaml.load() end
+      end
+    end
+
+    test "refuses a prefix that is not a schema name" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_oban_prefix_error end]}
+      ]) do
+        assert_raise RuntimeError, ~r/oban prefix .* not supported/, fn -> Yaml.load() end
       end
     end
   end

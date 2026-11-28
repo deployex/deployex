@@ -142,6 +142,7 @@ What DeployEx adds to it is in [Hot-Upgrades](guides/docs/hot-upgrades/README.md
 - Exposes its own request latency and VM metrics at `GET /metrics`, in Prometheus exposition format.
 - Supports access to live log files (stdout and stderr) for both monitored apps and DeployEx.
 - Supports observability for all connected applications via [Observer Web][owb].
+- Shows the [Oban](https://hexdocs.pm/oban) jobs of an application with [Oban Web](https://hexdocs.pm/oban_web), read from its database.
 - Supports safe tracing for all connected applications.
 - Provides visualization of Host System memory and CPU usage.
 - Provides easy access to the host shell (tmux).

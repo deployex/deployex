@@ -66,8 +66,7 @@ defmodule DeployexWeb.MixProject do
       {:dns_cluster, "~> 0.3"},
       {:bandit, "~> 1.5"},
       {:observer_web, "~> 0.2.0"},
-      # TRIAL: validating an Oban Web dashboard that reads a monitored app's
-      # Oban tables directly over Postgres, with no Erlang RPC to that app's node
+      # Oban Web for the monitored applications, over a connection to their database
       {:ecto_sql, "~> 3.14"},
       {:postgrex, "~> 0.23.0"},
       {:oban, "~> 2.24"},

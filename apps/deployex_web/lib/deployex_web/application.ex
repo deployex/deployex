@@ -7,6 +7,7 @@ defmodule DeployexWeb.Application do
 
   alias DeployexWeb.AgentApi.Tokens
   alias DeployexWeb.OAuth.Config
+  alias DeployexWeb.Oban.Audit
 
   ### ==========================================================================
   ### Callback Functions
@@ -15,6 +16,7 @@ defmodule DeployexWeb.Application do
   def start(_type, _args) do
     Config.warn_if_incomplete()
     Tokens.warn_if_misconfigured()
+    Audit.attach()
 
     children = [
       DeployexWeb.Cache,
@@ -26,16 +28,8 @@ defmodule DeployexWeb.Application do
       {DynamicSupervisor, name: DeployexWeb.Shell.Supervisor, strategy: :one_for_one},
       # Start the Finch HTTP client for sending emails
       {Finch, name: DeployexWeb.Finch},
-      # TRIAL ONLY - one facade repo + one dashboard-only Oban instance per "monitored app" -
-      # see DeployexWeb.Trial.MonitoredObanRepo
-      DeployexWeb.Trial.MonitoredObanRepo,
-      {Oban,
-       Application.fetch_env!(:deployex_web, DeployexWeb.Trial.MonitoredOban)
-       |> Keyword.put(:name, DeployexWeb.Trial.MonitoredOban)},
-      DeployexWeb.Trial.MyphoenixappObanRepo,
-      {Oban,
-       Application.fetch_env!(:deployex_web, DeployexWeb.Trial.MyphoenixappOban)
-       |> Keyword.put(:name, DeployexWeb.Trial.MyphoenixappOban)},
+      # The Oban dashboards of the monitored applications, each started when its page is opened
+      {DynamicSupervisor, name: DeployexWeb.Oban.Supervisor, strategy: :one_for_one},
       # Start a worker by calling: DeployexWeb.Worker.start_link(arg)
       # {DeployexWeb.Worker, arg},
       # Start to serve requests, typically the last entry
