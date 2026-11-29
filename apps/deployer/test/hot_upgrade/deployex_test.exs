@@ -279,8 +279,9 @@ defmodule Deployer.HotUpgrade.DeployexTest do
         end)
 
       # nothing was loaded, so the previous version really is the one still running
+      current_version = to_string(Application.spec(:foundation, :vsn))
       assert log =~ "Nothing was installed"
-      assert log =~ "is still running 0."
+      assert log =~ "is still running #{current_version}."
       assert log =~ "reason: :make_relup"
     end
   end
