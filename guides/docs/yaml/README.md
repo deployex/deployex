@@ -297,6 +297,15 @@ applications:
     secrets:
       adapter: "1password-connect"     # 1password-connect, 1password-cli or directory
       path: "vaults/production/items/myphoenixapp"
+
+    # Oban (optional). Shows the background jobs of the application in the Oban page of the
+    # dashboard, read from its database. See "Application Oban" and the Oban guide
+    oban:
+      database_url_env: "DATABASE_URL" # Environment variable that holds the address of the database (default: DATABASE_URL)
+      ssl: true                        # Connect with TLS (default: false)
+      cacertfile: "/etc/ssl/certs/database-ca.pem" # ssl only, optional, the CA the certificate of the database is checked against (default: the CAs of the system)
+      pool_size: 2                     # Connections DeployEx keeps open, plus one to listen (default: 2)
+      prefix: "public"                 # Schema of the Oban tables (default: public)
     
     # Application-Level Monitoring (optional with defaults)
     # Supported types are atom, process and port, any other type is rejected
@@ -592,7 +601,7 @@ If the secret is missing when the `auth` section is applied, DeployEx logs a war
 - `readiness` - When a started application counts as ready, which is when the previous version stops. Applied on the next deployment. See [Application Readiness](#application-readiness)
 - `secrets` - Where the application's secrets are read from. Applied on the next deployment, an instance that already runs keeps the secrets it was started with. See [Secrets from 1Password](#secrets-from-1password)
 
-`liveness` is not on this list yet: a change to it only takes effect after DeployEx itself restarts, it is not picked up by the runtime upgrade watcher. See [Application Liveness](#application-liveness).
+`liveness` and `oban` are not on this list yet: a change to them only takes effect after DeployEx itself restarts, it is not picked up by the runtime upgrade watcher. See [Application Liveness](#application-liveness) and [Application Oban](#application-oban).
 
 #### Application Readiness
 
@@ -614,6 +623,15 @@ Liveness runs after the application is already ready, and is disabled when the `
 - `enable_restart` - Whether DeployEx restarts the application once `failure_threshold` is reached. Off by default: the BEAM already restarts a crashed process on its own, and restarting every replica during a shared dependency outage would make the outage worse.
 
 A liveness probe should never check an external dependency, such as a database or a cache. A dependency outage would then fail every replica's probe at once, and restarting all of them cannot fix an outage that is not theirs. Dependency checks belong in readiness instead, where a version that cannot reach its dependencies at boot is ghosted rather than replacing a version that could.
+
+#### Application Oban
+
+An application that runs background jobs with [Oban](https://hexdocs.pm/oban) can have them in the dashboard: the **Oban** page shows [Oban Web](https://hexdocs.pm/oban_web) for each application that has an `oban` section, and is not offered when none has one. `oban: {}` takes every default. DeployEx reads the jobs from the database of the application, not from its node. See the [Oban guide](../oban/README.md) for what a user can do there and what the application needs.
+
+- `database_url_env` - The environment variable that holds the address of the database, `DATABASE_URL` by default. The address itself is never written in the YAML. DeployEx looks for the variable where the application gets it from: its `secrets`, then its `env`, then the environment DeployEx runs with.
+- `ssl` - Connects with TLS and checks the certificate of the database, against the CAs of the system or against `cacertfile` when it is set.
+- `pool_size` - The connections DeployEx keeps open to the database, 2 by default. It opens one more to listen for notifications. They are opened the first time the page of the application is visited, so an application nobody looks at costs none.
+- `prefix` - The schema the Oban tables are in, when the application sets a `prefix` for Oban.
 
 #### Application Certificates
 

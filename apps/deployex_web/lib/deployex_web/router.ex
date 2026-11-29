@@ -5,6 +5,8 @@ defmodule DeployexWeb.Router do
   import DeployexWeb.UserAuth
   import Observer.Web.Router
 
+  alias DeployexWeb.Oban.Dashboard, as: ObanDashboard
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -91,9 +93,35 @@ defmodule DeployexWeb.Router do
       live "/applications/:name/versions", VersionsLive, :index
       live "/applications/:name/ghosted", GhostedLive, :index
       live "/applications/:name/:sname/versions", VersionsLive, :index
+      live "/oban", ObanLive, :index
     end
 
     get "/logs/export", LogsExportController, :export
+
+    # Oban Web, once for every application. These are the routes of `oban_dashboard/2`, written
+    # here because the macro fixes the path and the Oban instance at compile time, and both
+    # depend on the application, see DeployexWeb.Oban.Dashboard. A read-only user gets it too,
+    # and Oban Web lets it look only, see DeployexWeb.Oban.Resolver
+    scope "/", alias: false, as: false do
+      live_session :oban_dashboard,
+        on_mount: [
+          {DeployexWeb.UserAuth, :ensure_authenticated},
+          ObanDashboard,
+          Oban.Web.Authentication
+        ],
+        # Oban Web reads the first argument as the path its assets are served under
+        session: {ObanDashboard, :session, [ObanDashboard.assets_path()]},
+        root_layout: {Oban.Web.Layouts, :root} do
+        # The same for every application, so they are not under the name of one
+        get "/oban-assets/css-:md5", Oban.Web.Assets, :css, as: :oban_web_asset
+        get "/oban-assets/js-:md5", Oban.Web.Assets, :js, as: :oban_web_asset
+        get "/oban-assets/fonts/inter-:md5", Oban.Web.Assets, :font, as: :oban_web_font
+
+        live "/oban-dash/:app", Oban.Web.DashboardLive, :home, as: :oban_dashboard
+        live "/oban-dash/:app/:page", Oban.Web.DashboardLive, :index, as: :oban_dashboard
+        live "/oban-dash/:app/:page/:id", Oban.Web.DashboardLive, :show, as: :oban_dashboard
+      end
+    end
   end
 
   ## For admins: a shell on the host, the processes of a node, and the code it runs

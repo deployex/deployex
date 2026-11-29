@@ -24,8 +24,12 @@ defmodule Deployer.HotUpgrade.JobsTest do
     @load
   ]
 
-  # Oban is not a dependency of DeployEx. This stands for the functions of it the
-  # instructions call, with the queues kept in an Agent
+  # The instructions run in the node of the application and call its Oban. This stands for
+  # the functions of it they call, with the queues kept in an Agent. DeployEx has Oban too,
+  # for its Oban page, so this takes the place of the real module while these tests run,
+  # and the real one is loaded again after them
+  Code.put_compiler_option(:ignore_module_conflict, true)
+
   defmodule Elixir.Oban do
     @queues Deployer.HotUpgrade.JobsTest.Queues
 
@@ -43,6 +47,16 @@ defmodule Deployer.HotUpgrade.JobsTest do
       true = Agent.get(@queues, &Map.has_key?(&1, queue))
       Agent.update(@queues, &put_in(&1, [queue, key], value))
     end
+  end
+
+  Code.put_compiler_option(:ignore_module_conflict, false)
+
+  setup_all do
+    on_exit(fn ->
+      :code.purge(Oban)
+      :code.delete(Oban)
+      :code.ensure_loaded(Oban)
+    end)
   end
 
   setup do
@@ -74,7 +88,10 @@ defmodule Deployer.HotUpgrade.JobsTest do
 
   # An Oban instance as the instruction finds it: its configuration in the registry of Oban
   defp start_oban!(grace_ms, queues) do
-    start_supervised!({Registry, keys: :unique, name: Oban.Registry})
+    # The registry of the real Oban is there when its application runs, as in the umbrella
+    if is_nil(Process.whereis(Oban.Registry)) do
+      start_supervised!({Registry, keys: :unique, name: Oban.Registry})
+    end
 
     start_supervised!(%{
       id: :queues,

@@ -142,6 +142,10 @@ defmodule Deployex.MixProject do
         "guides/docs/hot-upgrades/README.md": [
           filename: "guide-hot-upgrades",
           title: "Hot Upgrades"
+        ],
+        "guides/docs/oban/README.md": [
+          filename: "guide-oban",
+          title: "Oban"
         ]
       ]
     ]
