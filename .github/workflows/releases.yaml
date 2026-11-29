@@ -224,6 +224,10 @@ jobs:
       - name: Download all artefacts
         uses: actions/download-artifact@v8
         with:
+          # Only the files this job actually publishes - the digests-* and
+          # the docker/build-push-action attestation bundles are unrelated
+          # to the release and have caused transient download failures here.
+          pattern: "{deployex-*.tar.gz,deployex.sh,CHANGELOG.md}"
           merge-multiple: true
 
       - name: Create checksums file
