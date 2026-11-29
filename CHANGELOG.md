@@ -1,6 +1,6 @@
 # CHANGELOG (1.0.X)
 
-## 1.0.0 ()
+## 1.0.0 🚀 (2026-11-29)
 
 ### Backwards incompatible changes from 0.10.0
 
@@ -51,6 +51,9 @@
  * [`PULL-393`](https://github.com/deployex/deployex/pull/393) Cap the limit of open files of an application at one million
  * [`PULL-397`](https://github.com/deployex/deployex/pull/397) Send a notification once when DeployEx nodes are connected
  * [`PULL-406`](https://github.com/deployex/deployex/pull/406) Flaky lock_test.exs and logs server_test.exs assertions
+ * [`PULL-414`](https://github.com/deployex/deployex/pull/414) Truncate long names in app, fleet, and version tables
+ * [`PULL-419`](https://github.com/deployex/deployex/pull/419) Connect to a peer whose address resolves back to several names
+ * [`PULL-420`](https://github.com/deployex/deployex/pull/420) Create the log directory of an application when DeployEx starts
 
 ### Enhancements
  * [`PULL-311`](https://github.com/deployex/deployex/pull/311) Label anonymous processes and LiveViews with Process.set_label/1
@@ -109,7 +112,14 @@
  * [`PULL-403`](https://github.com/deployex/deployex/pull/403) Admin and read-only access to the dashboard
  * [`PULL-404`](https://github.com/deployex/deployex/pull/404) Sign in with the identity of Cloudflare Access
  * [`PULL-405`](https://github.com/deployex/deployex/pull/405) Apply a change of the YAML as soon as it is seen, as an option
+ * [`PULL-411`](https://github.com/deployex/deployex/pull/411) Add a directory secrets adapter for Kubernetes, ESO and Vault
+ * [`PULL-412`](https://github.com/deployex/deployex/pull/412) Add a Prometheus /metrics endpoint
+ * [`PULL-413`](https://github.com/deployex/deployex/pull/413) Detect the container runtime and show it on the host card
+ * [`PULL-418`](https://github.com/deployex/deployex/pull/418) Add a Helm chart for Kubernetes, a StatefulSet with a PVC per pod
+ * [`PULL-423`](https://github.com/deployex/deployex/pull/423) Show the database server version alongside OTP/Elixir/Phoenix
+ * [`PULL-424`](https://github.com/deployex/deployex/pull/424) Show the Oban jobs of an application with Oban Web
  * [`PULL-425`](https://github.com/deployex/deployex/pull/425) Publish a multi-arch DeployEx image to ghcr.io alongside the host binaries
+ * [`PULL-426`](https://github.com/deployex/deployex/pull/426) Bump jellyfish and observer_web to 1.0.0
 
 # Host Binaries Available
 
