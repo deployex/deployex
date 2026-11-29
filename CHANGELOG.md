@@ -119,6 +119,7 @@
  * [`PULL-423`](https://github.com/deployex/deployex/pull/423) Show the database server version alongside OTP/Elixir/Phoenix
  * [`PULL-424`](https://github.com/deployex/deployex/pull/424) Show the Oban jobs of an application with Oban Web
  * [`PULL-425`](https://github.com/deployex/deployex/pull/425) Publish a multi-arch DeployEx image to ghcr.io alongside the host binaries
+ * [`PULL-426`](https://github.com/deployex/deployex/pull/426) Bump jellyfish and observer_web to 1.0.0
 
 # Host Binaries Available
 
