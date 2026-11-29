@@ -65,7 +65,7 @@ defmodule DeployexWeb.MixProject do
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.3"},
       {:bandit, "~> 1.5"},
-      {:observer_web, "~> 0.2.0"},
+      {:observer_web, "~> 1.0"},
       # Oban Web for the monitored applications, over a connection to their database
       {:ecto_sql, "~> 3.14"},
       {:postgrex, "~> 0.23.0"},
