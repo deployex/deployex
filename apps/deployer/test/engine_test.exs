@@ -4506,7 +4506,15 @@ defmodule Deployer.EngineTest do
         :sys.suspend(worker)
         Engine.notify_application_running(sname)
         send(worker, {:timeout_rollback, 1, sname})
-        :sys.resume(worker)
+
+        log =
+          capture_log(fn ->
+            :sys.resume(worker)
+            :sys.get_state(worker)
+          end)
+
+        assert log =~
+                 "The rollback window of sname: #{sname} closed before its timeout was handled"
 
         # Some ticks later the instance still runs its version
         Process.sleep(200)
@@ -4592,6 +4600,78 @@ defmodule Deployer.EngineTest do
         assert state.ghosted_version_list == []
 
         # The deployment is over, so the next tick gives the lock back
+        assert Enum.filter(Lock.list(), &(&1.name == name)) == []
+      end
+    end
+
+    @tag :capture_log
+    test "A cancel while the window is open ghosts the new version and goes back to the previous one" do
+      name = "myelixir"
+      from_version = "1.0.0"
+      to_version = "2.0.0"
+      pid = self()
+
+      Deployer.StatusMock
+      |> expect(:list_installed_apps, fn _name -> [] end)
+      |> stub(:current_version, fn sname -> Process.get({:version, sname}) end)
+      |> stub(:update, fn _sname -> :ok end)
+      |> stub(:set_current_version_map, fn _sname, _release, _attrs -> :ok end)
+      |> stub(:current_version_map, fn _sname ->
+        %{version: to_version, hash: "local", pre_commands: []}
+      end)
+      |> expect(:add_ghosted_version, 1, fn version_map -> {:ok, [version_map]} end)
+
+      Deployer.MonitorMock
+      |> stub(:start_service, fn %{sname: sname} ->
+        called = Process.get("start_service", 0)
+        Process.put("start_service", called + 1)
+        Process.put({:version, sname}, if(called > 0, do: to_version, else: from_version))
+        send(pid, {:started, called, sname})
+        {:ok, self()}
+      end)
+      |> stub(:stop_service, fn _name, sname ->
+        send(pid, {:stopped, sname})
+        :ok
+      end)
+
+      Deployer.ReleaseMock
+      |> stub(:download_version_map, fn _app_name ->
+        called = Process.get("download_version_map", 0)
+        Process.put("download_version_map", called + 1)
+        version = if called > 0, do: to_version, else: from_version
+        %{version: version, hash: "local", pre_commands: []}
+      end)
+      |> stub(:download_release, fn _app_name, _version, _download_path -> :ok end)
+
+      Deployer.HotUpgradeMock
+      |> stub(:prepare_new_path, fn _name, _language, _to_version, _new_path -> :ok end)
+      |> stub(:check, fn check -> {:ok, %{check | deploy: :full_deployment}} end)
+
+      with_mock System, [:passthrough],
+        cmd: fn "tar", ["-x", "-f", _source_path, "-C", _dest_path] -> {"", 0} end do
+        assert {:ok, worker} =
+                 Engine.Worker.start_link(%Engine.Worker{
+                   deploy_rollback_timeout_ms: 60_000,
+                   deploy_schedule_interval_ms: 50,
+                   name: name,
+                   language: "elixir",
+                   replicas: 1
+                 })
+
+        assert_receive {:started, 0, first_sname}, 1_000
+        GenServer.cast(worker, {:application_running, first_sname})
+
+        assert_receive {:started, 1, new_sname}, 1_000
+        assert [%{state: :held, owner: ^worker}] = Enum.filter(Lock.list(), &(&1.name == name))
+
+        # No running report: the cancel rolls the window back
+        Engine.Worker.cancel_deployment(name)
+        assert_receive {:stopped, ^new_sname}, 1_000
+
+        Process.sleep(200)
+        state = :sys.get_state(worker)
+        assert %{sname: ^first_sname} = state.deployments[1]
+        assert Enum.any?(state.ghosted_version_list, &(&1.version == to_version))
         assert Enum.filter(Lock.list(), &(&1.name == name)) == []
       end
     end
