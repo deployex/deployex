@@ -103,6 +103,22 @@ defmodule Foundation.ConfigProvider.Env.Config do
             updated_config
           end
 
+        # Azure Config
+        updated_config =
+          if yaml_config.azure_storage_account do
+            Config.Reader.merge(updated_config,
+              deployer: [
+                {Deployer.Release.AzureStorage,
+                 [
+                   account: yaml_config.azure_storage_account,
+                   account_key_path: yaml_config.azure_storage_account_key
+                 ]}
+              ]
+            )
+          else
+            updated_config
+          end
+
         # Release Config
         updated_config =
           Config.Reader.merge(updated_config,
