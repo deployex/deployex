@@ -36,7 +36,7 @@ defmodule Foundation.MixProject do
       {:jason, "~> 1.2"},
       {:finch, "~> 0.13"},
       {:plug_crypto, "~> 2.2"},
-      {:bcrypt_elixir, "~> 3.0"},
+      {:bcrypt_elixir, "~> 4.0"},
       {:phoenix_pubsub, "~> 2.0"},
       # The logs as JSON, when the YAML asks for it
       {:logger_json, "~> 7.0"},
