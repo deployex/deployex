@@ -9,6 +9,22 @@ defmodule Deployer.Release.AzureStorage do
 
   @api_version "2021-08-06"
 
+  # GET has no body, so these are all empty in the StringToSign below. x-ms-date carries the
+  # timestamp, so Date is empty too.
+  @empty_canonicalized_headers [
+    "Content-Encoding",
+    "Content-Language",
+    "Content-Length",
+    "Content-MD5",
+    "Content-Type",
+    "Date",
+    "If-Modified-Since",
+    "If-Match",
+    "If-None-Match",
+    "If-Unmodified-Since",
+    "Range"
+  ]
+
   ### ==========================================================================
   ### Release Callbacks
   ### ==========================================================================
@@ -82,11 +98,8 @@ defmodule Deployer.Release.AzureStorage do
     "SharedKey #{account()}:#{sign(string_to_sign(blob_path, date))}"
   end
 
-  # GET has no body, so Content-Encoding, Content-Language, Content-Length, Content-MD5,
-  # Content-Type, If-Modified-Since, If-Match, If-None-Match, If-Unmodified-Since and Range
-  # are all empty. x-ms-date carries the timestamp, so Date is empty too.
   defp string_to_sign(blob_path, date) do
-    verb_and_empty_fields = ["GET" | List.duplicate("", 11)]
+    verb_and_empty_fields = ["GET" | List.duplicate("", length(@empty_canonicalized_headers))]
 
     Enum.join(verb_and_empty_fields, "\n") <>
       "\n" <> canonicalized_headers(date) <> canonicalized_resource(blob_path)
@@ -107,7 +120,18 @@ defmodule Deployer.Release.AzureStorage do
 
   defp account, do: config()[:account]
 
-  defp account_key, do: config()[:account_key_path] |> File.read!() |> String.trim()
+  defp account_key do
+    path = config()[:account_key_path]
+
+    case File.read(path) do
+      {:ok, content} ->
+        String.trim(content)
+
+      {:error, reason} ->
+        raise "Deployer.Release.AzureStorage: could not read account_key_path " <>
+                "#{inspect(path)}, reason: #{inspect(reason)}"
+    end
+  end
 
   defp container, do: Application.get_env(:deployer, Deployer.Release)[:bucket]
 

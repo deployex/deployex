@@ -55,7 +55,7 @@ defmodule Deployer.Release.AzureStorageTest do
     end
   end
 
-  test "download_release/2 success" do
+  test "download_release/3 success" do
     version = "5.0.0"
     name = "myelixir"
     sname = Catalog.create_sname(name)
@@ -74,7 +74,18 @@ defmodule Deployer.Release.AzureStorageTest do
     end
   end
 
-  test "download_release/2 error" do
+  test "signing raises a clear error when account_key_path cannot be read" do
+    Application.put_env(:deployer, Deployer.Release.AzureStorage,
+      account: "myaccount",
+      account_key_path: "/nonexistent/account-key"
+    )
+
+    assert_raise RuntimeError, ~r/could not read account_key_path/, fn ->
+      AzureStorage.download_version_map("myphoenixapp")
+    end
+  end
+
+  test "download_release/3 error" do
     version = "5.0.0"
     name = "myelixir"
     sname = Catalog.create_sname(name)
