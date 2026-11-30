@@ -1,5 +1,7 @@
-# Builds the release of an application for the same OS and OTP as the DeployEx image
-ARG BUILDER_IMAGE=hexpm/elixir:1.19.5-erlang-28.5.0.5-ubuntu-noble-20260810
+# Builds the release of an application for the same OS and OTP as the DeployEx image.
+# publish-app.sh passes BUILDER_IMAGE from devops/docker/Dockerfile; the default below is
+# only a fallback for building this file directly, kept in sync by the same CI check.
+ARG BUILDER_IMAGE=hexpm/elixir:1.19.7-erlang-28.5.0.8-ubuntu-noble-20261110
 FROM ${BUILDER_IMAGE}
 RUN apt-get update -y && apt-get install -y build-essential git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
