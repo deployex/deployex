@@ -4457,6 +4457,143 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    test "A rollback timeout queued behind the running report keeps a single replica running" do
+      name = "myelixir"
+      pid = self()
+      sname = Catalog.create_sname(name)
+      FixtureFiles.create_bin_files(sname)
+      version = "1.2.3"
+
+      Deployer.StatusMock
+      |> expect(:list_installed_apps, fn _name -> [sname] end)
+      |> stub(:current_version, fn _sname -> version end)
+      |> expect(:history_version_list, fn _name, _options ->
+        [%Catalog.Version{version: version, sname: sname}]
+      end)
+      |> stub(:current_version_map, fn _sname ->
+        %{version: version, hash: "local", pre_commands: []}
+      end)
+      |> expect(:add_ghosted_version, 0, fn version_map -> {:ok, [version_map]} end)
+
+      Deployer.MonitorMock
+      |> expect(:start_service, 1, fn %{sname: ^sname} ->
+        send(pid, :started)
+        {:ok, self()}
+      end)
+      |> expect(:stop_service, 0, fn _name, _sname -> :ok end)
+
+      Deployer.ReleaseMock
+      |> stub(:download_version_map, fn _app_name ->
+        %{version: version, hash: "local", pre_commands: []}
+      end)
+
+      with_mock System, [:passthrough],
+        cmd: fn "tar", ["-x", "-f", _source_path, "-C", _dest_path] -> {"", 0} end do
+        assert {:ok, worker} =
+                 Engine.Worker.start_link(%Engine.Worker{
+                   deploy_rollback_timeout_ms: 60_000,
+                   deploy_schedule_interval_ms: 50,
+                   name: name,
+                   language: "elixir",
+                   replicas: 1
+                 })
+
+        assert_receive :started, 1_000
+        assert %{timer_ref: timer_ref} = :sys.get_state(worker).deployments[1]
+        assert timer_ref
+
+        # The worker is busy when the report arrives, and the timer fires right behind it
+        :sys.suspend(worker)
+        Engine.notify_application_running(sname)
+        send(worker, {:timeout_rollback, 1, sname})
+        :sys.resume(worker)
+
+        # Some ticks later the instance still runs its version
+        Process.sleep(200)
+        state = :sys.get_state(worker)
+        assert %{sname: ^sname, timer_ref: nil} = state.deployments[1]
+        assert state.ghosted_version_list == []
+      end
+    end
+
+    @tag :capture_log
+    test "A cancel taken just before the running report keeps the version that became ready" do
+      name = "myelixir"
+      from_version = "1.0.0"
+      to_version = "2.0.0"
+      pid = self()
+
+      Deployer.StatusMock
+      |> expect(:list_installed_apps, fn _name -> [] end)
+      # The version of the instance is the new one once the deployment has started it
+      |> stub(:current_version, fn _sname ->
+        if Process.get("start_service", 0) > 1, do: to_version, else: from_version
+      end)
+      |> stub(:update, fn _sname -> :ok end)
+      |> stub(:set_current_version_map, fn _sname, _release, _attrs -> :ok end)
+      |> stub(:current_version_map, fn _sname ->
+        %{version: to_version, hash: "local", pre_commands: []}
+      end)
+      |> expect(:add_ghosted_version, 0, fn version_map -> {:ok, [version_map]} end)
+
+      Deployer.MonitorMock
+      |> stub(:start_service, fn %{sname: sname} ->
+        called = Process.get("start_service", 0)
+        Process.put("start_service", called + 1)
+        send(pid, {:started, called, sname})
+        {:ok, self()}
+      end)
+      |> stub(:stop_service, fn _name, sname ->
+        send(pid, {:stopped, sname})
+        :ok
+      end)
+
+      Deployer.ReleaseMock
+      |> stub(:download_version_map, fn _app_name ->
+        called = Process.get("download_version_map", 0)
+        Process.put("download_version_map", called + 1)
+        version = if called > 0, do: to_version, else: from_version
+        %{version: version, hash: "local", pre_commands: []}
+      end)
+      |> stub(:download_release, fn _app_name, _version, _download_path -> :ok end)
+
+      Deployer.HotUpgradeMock
+      |> stub(:prepare_new_path, fn _name, _language, _to_version, _new_path -> :ok end)
+      |> stub(:check, fn check -> {:ok, %{check | deploy: :full_deployment}} end)
+
+      with_mock System, [:passthrough],
+        cmd: fn "tar", ["-x", "-f", _source_path, "-C", _dest_path] -> {"", 0} end do
+        assert {:ok, worker} =
+                 Engine.Worker.start_link(%Engine.Worker{
+                   deploy_rollback_timeout_ms: 60_000,
+                   deploy_schedule_interval_ms: 50,
+                   name: name,
+                   language: "elixir",
+                   replicas: 1
+                 })
+
+        assert_receive {:started, 0, first_sname}, 1_000
+        GenServer.cast(worker, {:application_running, first_sname})
+
+        # The new version deploys with its window open and the lock held
+        assert_receive {:started, 1, new_sname}, 1_000
+        assert [%{state: :held, owner: ^worker}] = Enum.filter(Lock.list(), &(&1.name == name))
+
+        # The cancel is taken first, and the running report is queued before the rollback it sends
+        :sys.suspend(worker)
+        Engine.Worker.cancel_deployment(name)
+        GenServer.cast(worker, {:application_running, new_sname})
+        :sys.resume(worker)
+
+        Process.sleep(200)
+        state = :sys.get_state(worker)
+        assert %{sname: ^new_sname, timer_ref: nil} = state.deployments[1]
+        refute_received {:stopped, ^new_sname}
+        assert state.ghosted_version_list == []
+      end
+    end
+
+    @tag :capture_log
     test "Invalid rollback message" do
       name = "myelixir"
       language = "elixir"

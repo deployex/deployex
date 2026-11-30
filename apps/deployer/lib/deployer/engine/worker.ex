@@ -293,8 +293,11 @@ defmodule Deployer.Engine.Worker do
       ) do
     current_deployment = state.deployments[state.current]
 
+    # A running report that was queued first closed the window and cleared the timer, so a
+    # timeout that fired, or a cancel, before it was handled has nothing left to roll back
     state =
-      if instance == state.current and sname == current_deployment.sname do
+      if instance == state.current and sname == current_deployment.sname and
+           current_deployment.timer_ref != nil do
         sname = current_deployment.sname
         ports = current_deployment.ports
         version_map = Status.current_version_map(sname)
@@ -338,7 +341,7 @@ defmodule Deployer.Engine.Worker do
             available_ports: ports
         })
       else
-        # Ignore because the expiration is not for the current deployment
+        # Ignore because the expiration is not for the current deployment, or its window closed
         state
       end
 
