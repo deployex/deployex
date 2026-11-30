@@ -4590,6 +4590,9 @@ defmodule Deployer.EngineTest do
         assert %{sname: ^new_sname, timer_ref: nil} = state.deployments[1]
         refute_received {:stopped, ^new_sname}
         assert state.ghosted_version_list == []
+
+        # The deployment is over, so the next tick gives the lock back
+        assert Enum.filter(Lock.list(), &(&1.name == name)) == []
       end
     end
 
