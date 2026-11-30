@@ -87,6 +87,20 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Docker builder image matches the OTP 28 toolchain
+        run: |
+          ERLANG_VERSION=$(grep '^erlang ' devops/releases/otp-28/.tool-versions | awk '{print $2}')
+          ELIXIR_VERSION=$(grep '^elixir ' devops/releases/otp-28/.tool-versions | awk '{print $2}' | sed 's/-otp-28$//')
+          BUILDER_IMAGE=$(grep '^ARG BUILDER_IMAGE=' devops/docker/Dockerfile | sed 's/ARG BUILDER_IMAGE=//')
+          EXPECTED_PREFIX="hexpm/elixir:${ELIXIR_VERSION}-erlang-${ERLANG_VERSION}-"
+          case "$BUILDER_IMAGE" in
+            "$EXPECTED_PREFIX"*) ;;
+            *)
+              echo "::error file=devops/docker/Dockerfile::BUILDER_IMAGE ($BUILDER_IMAGE) does not match the OTP 28 toolchain pinned in devops/releases/otp-28/.tool-versions (erlang $ERLANG_VERSION, elixir $ELIXIR_VERSION). The published container's bundled ERTS has to match that release artifact exactly, or a hot upgrade into it is refused. Bump BUILDER_IMAGE to a hexpm/elixir tag starting with $EXPECTED_PREFIX."
+              exit 1
+              ;;
+          esac
+
       - name: Setup BEAM
         uses: erlef/setup-beam@v1
         with:
