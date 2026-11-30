@@ -22,7 +22,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 # Made here, as you: docker would make a directory that is missing as root
 mkdir -p "$here/bucket"
 
-docker build -q -t deployex-app-builder -f "$here/Dockerfile.app-builder" "$here" >/dev/null
+# Read from the DeployEx image's own Dockerfile, so this build never drifts from the OTP
+# it is meant to match: Dockerfile.app-builder's own ARG default is only a fallback for
+# building it directly, outside this script
+builder_image=$(grep '^ARG BUILDER_IMAGE=' "$here/Dockerfile" | sed 's/ARG BUILDER_IMAGE=//')
+docker build -q -t deployex-app-builder --build-arg BUILDER_IMAGE="$builder_image" \
+  -f "$here/Dockerfile.app-builder" "$here" >/dev/null
 # The build runs as root in the container. On Linux, what it writes to the directories of
 # the host would stay owned by root, so it is given back to you when the build ends,
 # whether it worked or not. The two volumes are other filesystems and are left alone

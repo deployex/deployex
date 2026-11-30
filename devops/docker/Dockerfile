@@ -1,6 +1,10 @@
 # DeployEx in a container. It is built from the source in the build context, so it works
 # on amd64 and arm64, and runs the applications it manages inside the same container.
-ARG BUILDER_IMAGE=hexpm/elixir:1.19.5-erlang-28.5.0.5-ubuntu-noble-20260810
+# The erlang/elixir pair has to match devops/releases/otp-28/.tool-versions exactly: a hot
+# upgrade refuses a release whose bundled ERTS version differs from the one this image runs,
+# even a patch release of the same OTP line, see .github/workflows/pr-ci.yaml for the check
+# that keeps the two in sync.
+ARG BUILDER_IMAGE=hexpm/elixir:1.19.7-erlang-28.5.0.8-ubuntu-noble-20261110
 ARG RUNNER_IMAGE=ubuntu:24.04
 
 FROM ${BUILDER_IMAGE} AS builder
