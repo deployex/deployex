@@ -58,10 +58,7 @@ defmodule Deployer.Release.AzureStorageTest do
   test "download_release/3 success" do
     version = "5.0.0"
     name = "myelixir"
-    sname = Catalog.create_sname(name)
-    new_path = Catalog.new_path(sname)
-
-    Catalog.setup_new_node(sname)
+    {:ok, download_path} = Briefly.create()
 
     with_mocks([
       {Finch, [],
@@ -70,7 +67,8 @@ defmodule Deployer.Release.AzureStorageTest do
          request: fn _data, _module -> {:ok, %Finch.Response{status: 200, body: "a.txt"}} end
        ]}
     ]) do
-      assert :ok = AzureStorage.download_release(name, version, new_path)
+      assert :ok = AzureStorage.download_release(name, version, download_path)
+      assert File.read!(download_path) == "a.txt"
     end
   end
 
@@ -81,6 +79,14 @@ defmodule Deployer.Release.AzureStorageTest do
     )
 
     assert_raise RuntimeError, ~r/could not read account_key_path/, fn ->
+      AzureStorage.download_version_map("myphoenixapp")
+    end
+  end
+
+  test "signing raises a clear error when account_key_path is not configured" do
+    Application.put_env(:deployer, Deployer.Release.AzureStorage, account: "myaccount")
+
+    assert_raise RuntimeError, ~r/account_key_path is not configured/, fn ->
       AzureStorage.download_version_map("myphoenixapp")
     end
   end

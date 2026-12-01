@@ -53,7 +53,7 @@ secrets_path: "deployex-myphoenixapp-prod-secrets"       # Secret path to retrie
 aws_region: "sa-east-1"                                  # AWS region (only for AWS)
 google_credentials: "/home/ubuntu/gcp-config.json"       # Google credentials (only for GCP)
 azure_storage_account: "myphoenixappstorage"             # Storage account name (only for Azure)
-azure_storage_account_key: "/home/ubuntu/azure-storage-account-key" # Path to a file holding the storage account key (only for Azure)
+azure_storage_account_key_path: "/home/ubuntu/azure-storage-account-key" # Path to a file holding the storage account key (only for Azure)
 
 # System Configuration
 version: "1.0.0"                                         # DeployEx version
@@ -683,7 +683,7 @@ These fields require a **full DeployEx restart**:
 - `aws_region` - AWS region
 - `google_credentials` - GCP credentials path
 - `azure_storage_account` - Azure Storage account name
-- `azure_storage_account_key` - Path to a file holding the Azure Storage account key
+- `azure_storage_account_key_path` - Path to a file holding the Azure Storage account key
 - `agent_api` - Agent API listener, port and TLS files
 
 #### System Requirements

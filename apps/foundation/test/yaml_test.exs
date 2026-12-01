@@ -387,7 +387,7 @@ defmodule Foundation.YamlTest do
         assert config.release_adapter == Deployer.Release.AzureStorage
         assert config.secrets_adapter == Foundation.ConfigProvider.Secrets.Directory
         assert config.azure_storage_account == "myappprodstorage"
-        assert config.azure_storage_account_key == "/home/ubuntu/azure-storage-account-key"
+        assert config.azure_storage_account_key_path == "/home/ubuntu/azure-storage-account-key"
       end
     end
 

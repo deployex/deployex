@@ -52,7 +52,7 @@ defmodule Deployer.Release.AzureStorage do
 
     case get(path) do
       {:ok, %Finch.Response{body: body}} ->
-        File.write("#{download_path}/#{app_name}-#{release_version}.tar.gz", body)
+        File.write(download_path, body)
 
       reason ->
         reason
@@ -120,9 +120,12 @@ defmodule Deployer.Release.AzureStorage do
 
   defp account, do: config()[:account]
 
-  defp account_key do
-    path = config()[:account_key_path]
+  defp account_key, do: config()[:account_key_path] |> read_account_key()
 
+  defp read_account_key(nil),
+    do: raise("Deployer.Release.AzureStorage: account_key_path is not configured")
+
+  defp read_account_key(path) do
     case File.read(path) do
       {:ok, content} ->
         String.trim(content)

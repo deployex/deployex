@@ -111,7 +111,7 @@ defmodule Foundation.ConfigProvider.Env.Config do
                 {Deployer.Release.AzureStorage,
                  [
                    account: yaml_config.azure_storage_account,
-                   account_key_path: yaml_config.azure_storage_account_key
+                   account_key_path: yaml_config.azure_storage_account_key_path
                  ]}
               ]
             )

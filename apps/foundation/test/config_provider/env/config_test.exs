@@ -16,6 +16,7 @@ defmodule Foundation.ConfigProvider.Env.ConfigTest do
   @yaml_gcp_path "#{@file_paths}/deployex-gcp.yaml"
   @yaml_gcp_release_error "#{@file_paths}/deployex-gcp-release-error.yaml"
   @yaml_gcp_secrets_error "#{@file_paths}/deployex-gcp-secrets-error.yaml"
+  @yaml_azure_path "#{@file_paths}/deployex-azure.yaml"
   @yaml_notifications "#{@file_paths}/deployex-notifications.yaml"
   @yaml_endpoint "#{@file_paths}/deployex-endpoint.yaml"
   @yaml_endpoint_http "#{@file_paths}/deployex-endpoint-http.yaml"
@@ -555,6 +556,98 @@ defmodule Foundation.ConfigProvider.Env.ConfigTest do
                    [
                      adapter: Foundation.ConfigProvider.Secrets.Gcp,
                      path: "deployex-myapp-prod-secrets"
+                   ]}
+                ]}
+             ] =
+               Config.load(
+                 [
+                   foundation: [
+                     {Foundation.ConfigProvider.Secrets.Manager,
+                      adapter: Foundation.ConfigProvider.Secrets.Aws, path: "any-env-path"},
+                     {:env, "not-set"},
+                     {:config_checksum, nil}
+                   ],
+                   deployex_web: [
+                     {DeployexWeb.Endpoint,
+                      [
+                        url: [host: "not-set", port: 443, scheme: "https"],
+                        http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, port: 999]
+                      ]}
+                   ],
+                   ex_aws: [region: "not-set"],
+                   observer_web: [mode: :observer, data_retention_period: 0]
+                 ],
+                 []
+               )
+    end
+  end
+
+  @tag :capture_log
+  test "load/3 with success for Azure" do
+    with_mocks([
+      {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_azure_path end]}
+    ]) do
+      assert [
+               {:ex_aws, [region: "not-set"]},
+               {:deployex_web,
+                [
+                  {DeployexWeb.Endpoint,
+                   [
+                     url: [port: 443, scheme: "https", host: "deployex.example.com"],
+                     http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, port: 5001]
+                   ]}
+                ]},
+               {:observer_web, [mode: :observer, data_retention_period: 3_600_000]},
+               {:deployer,
+                [
+                  {Deployer.Release.AzureStorage,
+                   [
+                     account: "myappprodstorage",
+                     account_key_path: "/home/ubuntu/azure-storage-account-key"
+                   ]},
+                  {Deployer.Release,
+                   [adapter: Deployer.Release.AzureStorage, bucket: "myapp-prod-distribution"]}
+                ]},
+               {:foundation,
+                [
+                  {:env, "prod"},
+                  {:applications,
+                   [
+                     %{
+                       env: ["MYPHOENIXAPP_PHX_SERVER=false", "MYPHOENIXAPP_PHX_SERVER2=false"],
+                       name: "myphoenixapp",
+                       monitoring: [],
+                       replicas: 3,
+                       language: "elixir",
+                       deploy_rollback_timeout_ms: 600_000,
+                       deploy_schedule_interval_ms: 5_000,
+                       replica_ports: [%{base: 4000, key: "PORT"}]
+                     },
+                     %{
+                       env: ["MYUMBRELLA_PHX_SERVER=false", "MYUMBRELLA_PHX_SERVER2=false"],
+                       name: "myumbrella",
+                       monitoring: [],
+                       replicas: 2,
+                       language: "erlang",
+                       deploy_rollback_timeout_ms: 600_000,
+                       deploy_schedule_interval_ms: 5_000,
+                       replica_ports: [%{base: 4050, key: "PORT"}]
+                     }
+                   ]},
+                  {:config_checksum,
+                   "824051f4c40dea7e9ea22c637b871bf765315f9efdd76fd80e7e6ac02070ee11"},
+                  {:monitoring, []},
+                  {:notifications, []},
+                  {:logs_retention_time_ms, 3_600_000},
+                  {:releases_retention, 2},
+                  {:install_path, "/opt/install/deployex"},
+                  {:var_path, "/var/lib/install/deployex"},
+                  {:log_path, "/var/log/install/deployex"},
+                  {:monitored_app_log_path, "/var/log/install/monitored-apps"},
+                  {Foundation.ConfigProvider.Secrets.Manager,
+                   [
+                     adapter: Foundation.ConfigProvider.Secrets.Directory,
+                     path: "/home/ubuntu/secrets"
                    ]}
                 ]}
              ] =
