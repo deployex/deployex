@@ -296,7 +296,7 @@ To prepare a release, open a single "prepare release" PR that applies all of the
 
 1. `mix/shared.exs`: set the final version, without the `-rcN` suffix (e.g. `"0.9.5-rc1"` -> `"0.9.5"`)
 2. `README.md`: in the version compatibility table, remove the `:soon:` marker from the released version row and make sure the OTP columns match the Erlang versions pinned in `devops/releases/otp-*/.tool-versions`
-3. `devops/installer/deployex-aws.yaml` and `devops/installer/deployex-gcp.yaml`: set `version:` to the released version
+3. `devops/installer/deployex-aws.yaml`, `devops/installer/deployex-gcp.yaml` and `devops/installer/deployex-azure.yaml`: set `version:` to the released version
 4. `guides/docs/yaml/README.md`: set the `version:` field in the YAML example to the released version
 5. `CHANGELOG.md`: add the release date to the version heading in the format `## X.Y.Z 🚀 (YYYY-MM-DD)`
 

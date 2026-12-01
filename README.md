@@ -75,7 +75,7 @@ DeployEx's own request latency and VM metrics are also at `GET /metrics`, in Pro
 What it asks for:
 
  * **A place where the node can stay**: a host or a virtual machine, in a cloud or not, or a container. DeployEx runs the release there, and a hot upgrade changes the code of the node that was running. A container that is replaced, for a new image of DeployEx or a node that is drained, is still a restart: it comes back on the version `current.json` points at.
- * **A release storage** that DeployEx can read: S3, Google Cloud Storage or a directory.
+ * **A release storage** that DeployEx can read: S3, Google Cloud Storage, Azure Blob Storage or a directory.
  * **Clustering across hosts is yours, or DeployEx's.** DeployEx connects the nodes of a host to each other. With `peers_dns_query` in the [YAML](guides/docs/yaml/README.md) it also connects to the DeployEx of the other hosts or pods, and the applications they run are then connected to each other too.
 
 An application that holds nothing, where a rolling restart behind a load balancer is already invisible, has little to gain from hot upgrades, and still gets the rest.

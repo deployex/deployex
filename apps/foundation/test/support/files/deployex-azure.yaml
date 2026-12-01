@@ -1,0 +1,45 @@
+account_name: "prod"
+hostname: "deployex.example.com"
+port: 5001
+release_adapter: "azure-storage"
+release_bucket: "myapp-prod-distribution"
+azure_storage_account: "myappprodstorage"
+azure_storage_account_key_path: "/home/ubuntu/azure-storage-account-key"
+secrets_adapter: "directory"
+secrets_path: "/home/ubuntu/secrets"
+version: "0.4.0"
+otp_version: 26
+os_target: "ubuntu-20.04"
+install_path: "/opt/install/deployex"
+var_path: "/var/lib/install/deployex"
+log_path: "/var/log/install/deployex"
+monitored_app_log_path: "/var/log/install/monitored-apps"
+metrics_retention_time_ms: 3600000
+logs_retention_time_ms: 3600000
+applications:
+  - name: "myphoenixapp"
+    language: "elixir"
+    replicas: 3
+    deploy_rollback_timeout_ms: 600000
+    deploy_schedule_interval_ms: 5000
+    replica_ports:
+      - key: PORT
+        base: 4000
+    env:
+      - key: MYPHOENIXAPP_PHX_SERVER
+        value: false
+      - key: MYPHOENIXAPP_PHX_SERVER2
+        value: false
+  - name: "myumbrella"
+    language: "erlang"
+    replicas: 2
+    deploy_rollback_timeout_ms: 600000
+    deploy_schedule_interval_ms: 5000
+    replica_ports:
+      - key: PORT
+        base: 4050
+    env:
+      - key: MYUMBRELLA_PHX_SERVER
+        value: false
+      - key: MYUMBRELLA_PHX_SERVER2
+        value: false

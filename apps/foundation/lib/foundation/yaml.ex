@@ -436,6 +436,8 @@ defmodule Foundation.Yaml do
             secrets_path: nil,
             google_credentials: nil,
             aws_region: nil,
+            azure_storage_account: nil,
+            azure_storage_account_key_path: nil,
             version: nil,
             otp_version: nil,
             otp_tls_certificates: nil,
@@ -472,6 +474,8 @@ defmodule Foundation.Yaml do
           secrets_path: String.t() | nil,
           google_credentials: String.t() | nil,
           aws_region: String.t() | nil,
+          azure_storage_account: String.t() | nil,
+          azure_storage_account_key_path: String.t() | nil,
           version: String.t() | nil,
           otp_version: non_neg_integer() | nil,
           otp_tls_certificates: String.t() | nil,
@@ -607,6 +611,8 @@ defmodule Foundation.Yaml do
       secrets_path: data["secrets_path"],
       google_credentials: data["google_credentials"],
       aws_region: data["aws_region"],
+      azure_storage_account: data["azure_storage_account"],
+      azure_storage_account_key_path: data["azure_storage_account_key_path"],
       version: data["version"],
       otp_version: data["otp_version"],
       otp_tls_certificates: data["otp_tls_certificates"],
@@ -787,6 +793,7 @@ defmodule Foundation.Yaml do
 
   defp release_adapter("s3"), do: Deployer.Release.S3
   defp release_adapter("gcp-storage"), do: Deployer.Release.GcpStorage
+  defp release_adapter("azure-storage"), do: Deployer.Release.AzureStorage
   defp release_adapter("local"), do: Deployer.Release.Local
   defp release_adapter(adapter), do: raise("Release #{adapter} not supported")
 
