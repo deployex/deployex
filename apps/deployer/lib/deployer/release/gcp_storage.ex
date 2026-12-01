@@ -42,7 +42,7 @@ defmodule Deployer.Release.GcpStorage do
     |> Finch.request(Deployer.Finch)
     |> case do
       {:ok, %Finch.Response{body: body}} ->
-        File.write("#{download_path}/#{app_name}-#{release_version}.tar.gz", body)
+        File.write(download_path, body)
 
       reason ->
         reason

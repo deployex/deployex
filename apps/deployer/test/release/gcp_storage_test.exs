@@ -47,14 +47,9 @@ defmodule Deployer.Release.GcpStorageTest do
   test "download_release/2 success" do
     version = "5.0.0"
     name = "myelixir"
-    sname = Catalog.create_sname(name)
-    new_path = Catalog.new_path(sname)
-
-    Catalog.setup_new_node(sname)
+    {:ok, download_path} = Briefly.create()
 
     with_mocks([
-      {System, [:passthrough],
-       [cmd: fn "tar", ["-x", "-f", _download_path, "-C", ^new_path] -> {"", 0} end]},
       {Goth, [], [fetch!: fn _name -> %{token: "gcp-token"} end]},
       {Finch, [],
        [
@@ -62,7 +57,8 @@ defmodule Deployer.Release.GcpStorageTest do
          request: fn _data, _module -> {:ok, %Finch.Response{body: "a.txt"}} end
        ]}
     ]) do
-      assert :ok = GcpStorage.download_release(name, version, new_path)
+      assert :ok = GcpStorage.download_release(name, version, download_path)
+      assert File.read!(download_path) == "a.txt"
     end
   end
 
