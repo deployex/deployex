@@ -48,6 +48,9 @@ It has no application yet - publish one to the release storage above, the same w
 The chart's default matches one application on `replica_ports` base `4000` with one replica.
 Edit it yourself to match your own applications, their ports, and how many replicas each one runs - the same hand-written file the Docker guide already asks for, just as a chart value instead of a file on disk.
 
+`haproxy.readinessPath` and HAProxy's own health check are unrelated to DeployEx's own decision to promote a new version: that is each application's `readiness` in `deployexConfig.applications`, see the [YAML guide](https://github.com/deployex/deployex/blob/main/guides/docs/yaml/README.md#application-readiness).
+With no `readiness` section, DeployEx promotes a version the moment its node answers over OTP distribution, whether or not it can serve a request - HAProxy's check only decides who gets traffic once a version is already promoted, it never stops DeployEx from promoting a broken one in the first place.
+
 ## Fleet: more than one replica
 
 It needs a DeployEx with [#419](https://github.com/deployex/deployex/pull/419): each pod is behind more than one Service, so its address resolves back to more than one name, and a DeployEx without that fix does not connect to the others.

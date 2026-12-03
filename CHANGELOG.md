@@ -1,5 +1,11 @@
 # CHANGELOG (1.0.X)
 
+## 1.0.1 ()
+
+### Enhancements
+
+ * [`ISSUE-437`](https://github.com/deployex/deployex/issues/437) Warn, once per application per config load, when it has no `readiness` section. The default (`type: otp`) only checks that the application booted, not that it can answer a request - a release that boots but answers every request with an error is promoted anyway, since nothing catches that without an explicit `http` or function readiness check.
+
 ## 1.0.0 🚀 (2026-11-29)
 
 ### Backwards incompatible changes from 0.10.0

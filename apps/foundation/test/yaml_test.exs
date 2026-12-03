@@ -1,6 +1,7 @@
 defmodule Foundation.YamlTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
   import Mock
 
   alias Foundation.Yaml
@@ -1432,6 +1433,35 @@ defmodule Foundation.YamlTest do
         {:ok, %{applications: [app | _rest]}} = Yaml.load()
 
         assert app.readiness == %Yaml.Readiness{type: :otp, min_ready_ms: 30_000}
+      end
+    end
+
+    test "warns once per application when the section is absent" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_aws_default end]}
+      ]) do
+        log =
+          capture_log(fn ->
+            {:ok, %{applications: [app | _rest]}} = Yaml.load()
+            assert app.readiness == %Yaml.Readiness{type: :otp, min_ready_ms: 30_000}
+          end)
+
+        assert log =~ "myphoenixapp: no readiness configured"
+      end
+    end
+
+    test "does not warn for an application that has a readiness section set" do
+      # @yaml_aws_default has two applications; readiness_yaml/2 only adds the section to
+      # the first one (myphoenixapp), so only that one's warning should be gone.
+      path = readiness_yaml("elixir", ~s(type: "timeout"))
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        log = capture_log(fn -> Yaml.load() end)
+
+        refute log =~ "myphoenixapp: no readiness configured"
       end
     end
 
