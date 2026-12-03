@@ -19,12 +19,27 @@ defmodule Deployer.Release.GcpStorageTest do
        [
          build: fn :get, _path, _headers, _options -> %{} end,
          request: fn _data, _module ->
-           {:ok, %Finch.Response{body: Jason.encode!(version_map)}}
+           {:ok, %Finch.Response{status: 200, body: Jason.encode!(version_map)}}
          end
        ]},
       {Goth, [], [fetch!: fn _name -> %{token: "gcp-token"} end]}
     ]) do
       assert version_map == GcpStorage.download_version_map("myphoenixapp")
+    end
+  end
+
+  test "download_version_map/1 error status" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _path, _headers, _options -> %{} end,
+         request: fn _data, _module -> {:ok, %Finch.Response{status: 404, body: ""}} end
+       ]},
+      {Goth, [], [fetch!: fn _name -> %{token: "gcp-token"} end]}
+    ]) do
+      assert capture_log(fn ->
+               GcpStorage.download_version_map("myphoenixapp")
+             end) =~ "Error downloading release version for myphoenixapp, reason: {:error, 404}"
     end
   end
 
@@ -54,11 +69,31 @@ defmodule Deployer.Release.GcpStorageTest do
       {Finch, [],
        [
          build: fn :get, _path, _headers, _options -> %{} end,
-         request: fn _data, _module -> {:ok, %Finch.Response{body: "a.txt"}} end
+         request: fn _data, _module -> {:ok, %Finch.Response{status: 200, body: "a.txt"}} end
        ]}
     ]) do
       assert :ok = GcpStorage.download_release(name, version, download_path)
       assert File.read!(download_path) == "a.txt"
+    end
+  end
+
+  test "download_release/2 error status" do
+    version = "5.0.0"
+    name = "myelixir"
+    {:ok, download_path} = Briefly.create()
+
+    with_mocks([
+      {Goth, [], [fetch!: fn _name -> %{token: "gcp-token"} end]},
+      {Finch, [],
+       [
+         build: fn :get, _path, _headers, _options -> %{} end,
+         request: fn _data, _module ->
+           {:ok, %Finch.Response{status: 403, body: "<Error>AccessDenied</Error>"}}
+         end
+       ]}
+    ]) do
+      assert {:error, 403} = GcpStorage.download_release(name, version, download_path)
+      assert File.read!(download_path) == ""
     end
   end
 
