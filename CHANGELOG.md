@@ -4,7 +4,7 @@
 
 ### Backwards incompatible changes
 
- * [`ISSUE-438`](https://github.com/deployex/deployex/issues/438) `account_name` is now required in `deployex.yaml`/the Helm chart's `deployexConfig`. A deployment that left it blank never deployed any version, looping `{:error, :enoent}` forever with no crash and no error pointing at the real cause; it now fails at startup (or at `helm install`/`helm upgrade`) with a clear message instead. Set `account_name` if you were not already.
+ * [`PULL-439`](https://github.com/deployex/deployex/pull/439) `account_name` is now required in `deployex.yaml`/the Helm chart's `deployexConfig`. A deployment that left it blank never deployed any version, looping `{:error, :enoent}` forever with no crash and no error pointing at the real cause; it now fails at startup (or at `helm install`/`helm upgrade`) with a clear message instead. Set `account_name` if you were not already.
 
 ## 1.0.0 🚀 (2026-11-29)
 
