@@ -600,7 +600,7 @@ defmodule Foundation.Yaml do
 
   defp parse(data, checksum) do
     %__MODULE__{
-      account_name: data["account_name"],
+      account_name: parse_account_name(data["account_name"]),
       hostname: data["hostname"],
       port: data["port"],
       scheme: parse_scheme(data["scheme"]),
@@ -638,6 +638,18 @@ defmodule Foundation.Yaml do
       agent_api: parse_agent_api(data["agent_api"]),
       config_checksum: checksum
     }
+  end
+
+  # Every release adapter (Local, S3, GcpStorage, AzureStorage) reads this back from
+  # Application.get_env(:foundation, :env) to build its storage path. Left blank, each
+  # adapter looks up a path that is never there, Release.download_version_map/1 gets
+  # {:error, :enoent} forever, and no version ever deploys - silently, with no crash.
+  defp parse_account_name(name) do
+    if blank?(name) do
+      raise "account_name is required and must not be blank"
+    end
+
+    name
   end
 
   # A missing value stays nil so the config provider keeps the release config.
