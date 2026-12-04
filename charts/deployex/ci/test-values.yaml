@@ -9,6 +9,7 @@ imagePullSecrets:
 haproxy:
   readinessPath: /readyz
 deployexConfig:
+  account_name: prod
   hostname: deployex.example.com
   release_bucket: myphoenixapp-prod-distribution
   aws_region: sa-east-1

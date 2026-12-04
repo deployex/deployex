@@ -2,6 +2,10 @@
 
 ## 1.0.1 ()
 
+### Backwards incompatible changes
+
+ * [`PULL-439`](https://github.com/deployex/deployex/pull/439) `account_name` is now required in `deployex.yaml`/the Helm chart's `deployexConfig`. A deployment that left it blank never deployed any version, looping `{:error, :enoent}` forever with no crash and no error pointing at the real cause; it now fails at startup (or at `helm install`/`helm upgrade`) with a clear message instead. Set `account_name` if you were not already.
+
 ### Enhancements
 
  * [`PULL-440`](https://github.com/deployex/deployex/pull/440) Warn, once per application per config load, when it has no `readiness` section. The default (`type: otp`) only checks that the application booted, not that it can answer a request - a release that boots but answers every request with an error is promoted anyway, since nothing catches that without an explicit `http` or function readiness check.

@@ -33,7 +33,14 @@ jobs:
 
       - name: The chart refuses to render without a Secret
         run: |
-          if helm template deployex charts/deployex --set image.repository=r --set image.tag=t > /dev/null 2>&1; then
+          if helm template deployex charts/deployex --set image.repository=r --set image.tag=t --set deployexConfig.account_name=a > /dev/null 2>&1; then
             echo "::error::The chart rendered with no secret.create and no secret.existingSecret."
+            exit 1
+          fi
+
+      - name: The chart refuses to render without account_name
+        run: |
+          if helm template deployex charts/deployex --set image.repository=r --set image.tag=t --set secret.existingSecret=s > /dev/null 2>&1; then
+            echo "::error::The chart rendered with no deployexConfig.account_name."
             exit 1
           fi

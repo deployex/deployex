@@ -58,6 +58,10 @@ fills in what's missing, so an explicit override here always wins.
 {{- $defaults := dict "peers_dns_query" (include "deployex.peersDnsQuery" .) -}}
 {{- $agentApiDefaults := dict "port" (.Values.service.agentApi.port | int) -}}
 {{- $config := deepCopy .Values.deployexConfig -}}
+{{/* Every release adapter keys its storage path on this. Left unset, each pod loops
+     downloading a release that is never there, with nothing in kubectl describe/logs
+     naming why - fail the install instead. */}}
+{{- $_ := required "deployexConfig.account_name is required" (get $config "account_name") -}}
 {{- $_ := set $config "agent_api" (merge (get $config "agent_api" | default dict) $agentApiDefaults) -}}
 {{- merge $config $defaults | toYaml -}}
 {{- end -}}

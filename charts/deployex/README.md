@@ -15,6 +15,7 @@ Two things fall out of this almost for free, that a Deployment would need extra 
 ## Prerequisites
 
 - **An image tag.** `image.repository` already points at the published, multi-arch (amd64/arm64) image at `ghcr.io/deployex/deployex` - set `image.tag` to the DeployEx version you want. It is published starting with this release; point `image.repository` at your own registry instead if you build from `devops/docker/Dockerfile` yourself, or need an earlier version.
+- **`deployexConfig.account_name`.** Required - every release adapter below keys its storage path on it. The chart fails the install if it is left blank, rather than let every application loop downloading a release that is never there.
 - **Release storage.** `deployexConfig.release_adapter` + `release_bucket`, reachable from every pod - S3, GCS or Azure Blob Storage in practice, for anything beyond a single replica. `release_bucket` is the container name for `azure-storage`, and `azure_storage_account_key_path` is a path to a file, so mount it the same way as an application's secrets below, through `extraVolumes`/`extraVolumeMounts`. `local` only makes sense for `replicaCount: 1`, and needs its own volume mounted at the path `release_bucket` names, via `extraVolumes`/`extraVolumeMounts` - it is not what `persistence` is for.
 - **A Secret with DeployEx's own values**: `DEPLOYEX_SECRET_KEY_BASE`, `DEPLOYEX_ERLANG_COOKIE`, `DEPLOYEX_ADMIN_HASHED_PASSWORD` at least. Either `secret.create: true` from the values below (a trial only - the values end up in this release's own stored data, readable with `helm get values`), or `secret.existingSecret`, a Secret you made yourself, with the External Secrets Operator, or any other way.
   Generate the password hash the same way every other guide does, from an `iex` session: `Bcrypt.hash_pwd_salt("my-pass")`.
@@ -24,6 +25,7 @@ Two things fall out of this almost for free, that a Deployment would need extra 
 ```bash
 helm install my-deployex . \
   --set image.tag=0.10.0 \
+  --set deployexConfig.account_name=prod \
   --set deployexConfig.release_adapter=s3 \
   --set deployexConfig.release_bucket=myphoenixapp-prod-distribution \
   --set deployexConfig.aws_region=sa-east-1 \
@@ -118,6 +120,7 @@ Turn on `deployexConfig.agent_api` (off by default) to drive DeployEx from a pip
 | `topologySpreadConstraints` | `[]` | Spread the pods over nodes or zones. |
 | `haproxy.resources` | `{}` | |
 | `deployexConfig` | see `values.yaml` | The contents of `deployex.yaml`. `peers_dns_query` and `agent_api.port` are filled in by the chart when left unset. |
+| `deployexConfig.account_name` | `""` | Required - the install fails if left blank. See Prerequisites. |
 | `service.app.*` | `ClusterIP`, port `80` → `8080` | The application, through HAProxy. |
 | `service.dashboard.*` | `ClusterIP`, port `5001` | `publishNotReadyAddresses: true` - it has to answer before an application is published. |
 | `service.agentApi.*` | `ClusterIP`, port `5002` | Created only when `deployexConfig.agent_api.enabled` is true. |

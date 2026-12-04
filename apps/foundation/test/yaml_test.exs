@@ -404,6 +404,62 @@ defmodule Foundation.YamlTest do
     end
   end
 
+  describe "account_name" do
+    test "raises when the key is absent" do
+      path = account_name_yaml(nil)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        assert_raise RuntimeError, "account_name is required and must not be blank", fn ->
+          Yaml.load()
+        end
+      end
+    end
+
+    test "raises when the value is blank" do
+      path = account_name_yaml(~s(account_name: ""\n))
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        assert_raise RuntimeError, "account_name is required and must not be blank", fn ->
+          Yaml.load()
+        end
+      end
+    end
+
+    test "raises when the value is whitespace only" do
+      path = account_name_yaml(~s(account_name: "  "\n))
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        assert_raise RuntimeError, "account_name is required and must not be blank", fn ->
+          Yaml.load()
+        end
+      end
+    end
+  end
+
+  # Drops the base fixture's account_name line, optionally replacing it with `replacement`.
+  defp account_name_yaml(replacement) do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "deployex-account-name-#{System.unique_integer([:positive])}.yaml"
+      )
+
+    content =
+      @yaml_aws_default
+      |> File.read!()
+      |> String.replace(~s(account_name: "prod"\n), replacement || "", global: false)
+
+    File.write!(path, content)
+    on_exit(fn -> File.rm(path) end)
+    path
+  end
+
   describe "parse/1 edge cases" do
     test "handles missing optional monitoring in global config" do
       with_mocks([
