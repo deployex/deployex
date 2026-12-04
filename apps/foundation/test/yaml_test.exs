@@ -1451,6 +1451,18 @@ defmodule Foundation.YamlTest do
       end
     end
 
+    test "names the application as unnamed when it has no name set" do
+      path = unnamed_application_yaml()
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        log = capture_log(fn -> Yaml.load() end)
+
+        assert log =~ "an application with no name set: no readiness configured"
+      end
+    end
+
     test "does not warn for an application that has a readiness section set" do
       # @yaml_aws_default has two applications; readiness_yaml/2 only adds the section to
       # the first one (myphoenixapp), so only that one's warning should be gone.
@@ -1596,6 +1608,28 @@ defmodule Foundation.YamlTest do
         assert app.readiness.function == {Health, :ready, 0}
       end
     end
+  end
+
+  # Drops the first application's `name` key, leaving the rest of its fields untouched.
+  defp unnamed_application_yaml do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "deployex-unnamed-application-#{System.unique_integer([:positive])}.yaml"
+      )
+
+    content =
+      @yaml_aws_default
+      |> File.read!()
+      |> String.replace(
+        ~s(  - name: "myphoenixapp"\n    language: "elixir"\n),
+        ~s(  - language: "elixir"\n),
+        global: false
+      )
+
+    File.write!(path, content)
+    on_exit(fn -> File.rm(path) end)
+    path
   end
 
   defp readiness_yaml(language, section) do
