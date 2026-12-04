@@ -48,7 +48,7 @@ defmodule Foundation.MixProject do
       {:configparser_ex, "~> 5.0"},
       {:ex_aws, "~> 2.1"},
       {:goth, "~> 1.4"},
-      {:yaml_elixir, "~> 2.0"},
+      {:yaml_elixir, "~> 2.13"},
       # Certificates
       {:ex_acme, "~> 0.6"},
       # Static Analysis
