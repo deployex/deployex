@@ -759,7 +759,7 @@ The rollback window closes and the previous version stops when the new instance 
 
 With no `readiness` section at all, the default is `otp`: DeployEx promotes a version the moment its node answers over OTP distribution, whether or not it can actually serve a request.
 A release that boots cleanly but answers every request with an error, because of a bad port, a bad route, or anything else below the OTP layer, is promoted anyway, and the previous (good) version is stopped once it is.
-DeployEx logs a warning naming the application once, at every config load, for exactly this case - set `http` or an `otp` `function` for any application where that distinction matters.
+DeployEx logs a warning naming the application at every config load, for exactly this case - set `http` or an `otp` `function` for any application where that distinction matters. This repeats at each periodic config check (every 30 seconds by default) while a change to the file is pending but not yet applied. For an application with no HTTP endpoint, and where `function` does not apply either (it is only supported for `language: "elixir"`, so it is not an option for Erlang or Gleam), set an explicit `readiness: {type: "otp"}` to keep the same boot check without the warning.
 
 #### Application Liveness
 

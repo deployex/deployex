@@ -1562,7 +1562,8 @@ defmodule Foundation.YamlTest do
             assert app.readiness == %Yaml.Readiness{type: :otp, min_ready_ms: 30_000}
           end)
 
-        assert log =~ "myphoenixapp: no readiness configured"
+        assert [_] = Regex.scan(~r/myphoenixapp: no readiness configured/, log)
+        assert [_] = Regex.scan(~r/myumbrella: no readiness configured/, log)
       end
     end
 
