@@ -427,6 +427,18 @@ defmodule Foundation.YamlTest do
         end
       end
     end
+
+    test "raises when the value is whitespace only" do
+      path = account_name_yaml(~s(account_name: "  "\n))
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        assert_raise RuntimeError, "account_name is required and must not be blank", fn ->
+          Yaml.load()
+        end
+      end
+    end
   end
 
   # Drops the base fixture's account_name line, optionally replacing it with `replacement`.

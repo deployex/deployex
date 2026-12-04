@@ -699,7 +699,7 @@ defmodule Foundation.Yaml do
 
   defp validate_auth(auth), do: auth
 
-  defp blank?(value), do: is_nil(value) or value == ""
+  defp blank?(value), do: is_nil(value) or String.trim(value) == ""
 
   defp build_auth(data) do
     %Foundation.Yaml.Auth{
