@@ -9,7 +9,6 @@ defmodule Deployer.Release.LocalTest do
 
   alias Deployer.Fixture.Files, as: FixtureFiles
   alias Deployer.Release.Local
-  alias Foundation.Catalog
   alias Foundation.Fixture.Catalog, as: FixtureCatalog
 
   setup do
@@ -33,12 +32,18 @@ defmodule Deployer.Release.LocalTest do
   test "download_release/2 success" do
     version = "5.0.0"
     name = "myelixir"
-    sname = Catalog.create_sname(name)
-    new_path = Catalog.new_path(sname)
+    {:ok, download_path} = Briefly.create()
 
-    Catalog.setup_new_node(sname)
     FixtureFiles.create_tar(name, version)
 
-    assert :ok = Local.download_release(name, version, new_path)
+    assert :ok = Local.download_release(name, version, download_path)
+  end
+
+  test "download_release/2 error" do
+    version = "5.0.0"
+    name = "myelixir-missing"
+    {:ok, download_path} = Briefly.create()
+
+    assert {:error, :enoent} = Local.download_release(name, version, download_path)
   end
 end
