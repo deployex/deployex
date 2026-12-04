@@ -987,8 +987,10 @@ defmodule Foundation.Yaml do
   # once per application at every config load/reload, not on every check, to point this
   # out without being noisy about it.
   defp warn_if_readiness_unset(nil, name) do
+    label = if blank?(name), do: "an application with no name set", else: name
+
     Logger.warning(
-      "#{name}: no readiness configured, defaulting to an OTP boot check only - a release " <>
+      "#{label}: no readiness configured, defaulting to an OTP boot check only - a release " <>
         "that boots but is otherwise broken (wrong port, every request failing, and the " <>
         "like) is not detected and gets promoted. Set a readiness section (http or an otp " <>
         "function) to catch that."
