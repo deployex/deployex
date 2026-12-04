@@ -928,8 +928,9 @@ defmodule Foundation.Yaml do
   # With no readiness section, the default (type: :otp) only checks that the application
   # booted, not that it can actually answer a request - a release that boots but answers
   # every request with an error is promoted anyway, since nothing here catches that. Said
-  # once per application at every config load/reload, not on every check, to point this
-  # out without being noisy about it.
+  # at every config load, which repeats at each periodic config check (every 30s by
+  # default) while a change to the file is pending but not yet applied. Set an explicit
+  # `readiness: {type: "otp"}` to keep the same check without the warning.
   defp warn_if_readiness_unset(nil, name) do
     label = if blank?(name), do: "an application with no name set", else: name
 
