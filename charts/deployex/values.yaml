@@ -63,6 +63,11 @@ haproxy:
 # peers_dns_query (from the headless Service this chart creates) and
 # agent_api.port (from service.agentApi.port). Set them here yourself to override.
 deployexConfig:
+  # -- Required: every release adapter below (local, s3, gcp-storage, azure-storage) keys
+  # its storage path on this. Left blank, each application loops downloading a release
+  # that is never there, forever, with nothing in kubectl describe/logs naming why - the
+  # chart fails the install instead of letting that happen silently.
+  account_name: ""
   hostname: ""
   port: 5001
   scheme: http
