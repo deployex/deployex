@@ -169,6 +169,8 @@ Preparing the release
 
 ## Pull Requests
 
+Write the PR description with the sections of `.github/pull_request_template.md`. GitHub fills in the template only for a PR opened in the browser.
+
 ### Branch naming
 
 Branches are named `{github-user}/feature-or-bugfix-name`, e.g. `thiagoesteves/fix-stderr-log-streaming`.
@@ -180,18 +182,14 @@ Before opening a PR, confirm every item:
 - [ ] Title follows `feat(scope): short description` (also `fix`, `refactor`, `docs`, `test`, `chore`)
 - [ ] All checks green locally before committing: `mix format --check-formatted`, `mix credo --strict`, and the unit tests for the affected apps (plus `mix dialyzer` when specs or types changed)
 - [ ] Diff is small and focused on one change; unrelated cleanups go in their own PR
-- [ ] Description briefly summarizes what changed and why
+- [ ] Description follows the PR template and briefly summarizes what changed and why
 - [ ] Excessive logs, debug output (`IO.inspect`, `dbg`), and leftover comments removed
 - [ ] Risk assessment included (see below)
 
 ### Risk assessment
 
-Every PR description must include a **Risk assessment** section with:
-
-- **Impact:** what changes for users/operators when this ships
-- **Blast radius:** which modules/apps are touched and which are guaranteed untouched
-- **Regression risk:** low/medium/high, with the reasoning
-- **Rollback:** how to revert (plain commit revert, or data/config steps if any)
+Every PR description must include the **Risk assessment** section of `.github/pull_request_template.md`.
+The template lists its fields and what each one says.
 
 Also include the risk assessment in the commit message body so it survives outside GitHub.
 For bug fixes, state how the bug was reproduced (ideally a test that fails without the fix).
