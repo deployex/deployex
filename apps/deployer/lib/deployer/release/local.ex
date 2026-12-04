@@ -7,8 +7,6 @@ defmodule Deployer.Release.Local do
 
   require Logger
 
-  import Foundation.Macros
-
   ### ==========================================================================
   ### Release Callbacks
   ### ==========================================================================
@@ -32,16 +30,9 @@ defmodule Deployer.Release.Local do
 
   @impl true
   def download_release(app_name, release_version, download_path) do
-    release_name = "#{app_name}-#{release_version}.tar.gz"
-    file_path = "#{bucket()}/dist/#{app_name}/#{release_name}"
+    file_path = "#{bucket()}/dist/#{app_name}/#{app_name}-#{release_version}.tar.gz"
 
-    if_not_test do
-      dest_path = "#{download_path}"
-    else
-      dest_path = "#{download_path}/#{release_name}"
-    end
-
-    File.cp(file_path, dest_path)
+    File.cp(file_path, download_path)
   end
 
   ### ==========================================================================

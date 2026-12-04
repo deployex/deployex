@@ -13,13 +13,9 @@ defmodule Deployer.Release.GcpStorage do
 
   @impl true
   def download_version_map(app_name) do
-    path =
-      "https://storage.googleapis.com/#{bucket()}/versions/#{app_name}/#{env()}/current.json"
+    path = "versions/#{app_name}/#{env()}/current.json"
 
-    :get
-    |> Finch.build(path, headers(), [])
-    |> Finch.request(Deployer.Finch)
-    |> case do
+    case get(path) do
       {:ok, %Finch.Response{body: body}} ->
         Jason.decode!(body)
 
@@ -34,13 +30,9 @@ defmodule Deployer.Release.GcpStorage do
 
   @impl true
   def download_release(app_name, release_version, download_path) do
-    gcp_path =
-      "https://storage.googleapis.com/#{bucket()}/dist/#{app_name}/#{app_name}-#{release_version}.tar.gz"
+    path = "dist/#{app_name}/#{app_name}-#{release_version}.tar.gz"
 
-    :get
-    |> Finch.build(gcp_path, headers(), [])
-    |> Finch.request(Deployer.Finch)
-    |> case do
+    case get(path) do
       {:ok, %Finch.Response{body: body}} ->
         File.write(download_path, body)
 
@@ -53,6 +45,24 @@ defmodule Deployer.Release.GcpStorage do
   ### Private functions
   ### ==========================================================================
   defp env, do: Application.get_env(:foundation, :env)
+
+  defp get(gcp_path) do
+    url = "https://storage.googleapis.com/#{bucket()}/#{gcp_path}"
+
+    :get
+    |> Finch.build(url, headers(), [])
+    |> Finch.request(Deployer.Finch)
+    |> case do
+      {:ok, %Finch.Response{status: status} = response} when status in 200..299 ->
+        {:ok, response}
+
+      {:ok, %Finch.Response{status: status}} ->
+        {:error, status}
+
+      error ->
+        error
+    end
+  end
 
   defp headers do
     token = Goth.fetch!(Deployer.Goth)
