@@ -46,13 +46,13 @@ $ make check
 
 ## Risk assessment
 
-<!-- One line each. Hot upgrade of DeployEx: "safe" with the reason, or "full deployment" with the check that fails in "Deciding Whether the Next Version Supports Hot Upgrade" in AGENTS.md. For a fix in the hot upgrade path, say if the bug fires during the upgrade into this version. -->
+<!-- One line each. AGENTS.md refers to this list. Change the fields only here. -->
 
-- Impact:
-- Blast radius:
-- Regression risk:
-- Rollback:
-- Hot upgrade of DeployEx:
+- Impact: <!-- What changes for users and operators when this ships. -->
+- Blast radius: <!-- The modules and apps that change, and the ones that do not. -->
+- Regression risk: <!-- Low, medium or high, with the reason. -->
+- Rollback: <!-- How to revert: a commit revert, or the data and config steps. -->
+- Hot upgrade of DeployEx: <!-- "safe" with the reason, or "full deployment" with the check that fails in "Deciding Whether the Next Version Supports Hot Upgrade" in AGENTS.md. For a fix in the hot upgrade path, say if the bug fires during the upgrade into this version. -->
 
 ## Notes
 

@@ -169,7 +169,7 @@ Preparing the release
 
 ## Pull Requests
 
-Write the PR description with the sections of `.github/pull_request_template.md`. Delete a section that does not apply. GitHub fills in the template only for a PR opened in the browser.
+Write the PR description with the sections of `.github/pull_request_template.md`. GitHub fills in the template only for a PR opened in the browser.
 
 ### Branch naming
 
@@ -188,13 +188,8 @@ Before opening a PR, confirm every item:
 
 ### Risk assessment
 
-Every PR description must include a **Risk assessment** section with:
-
-- **Impact:** what changes for users/operators when this ships
-- **Blast radius:** which modules/apps are touched and which are guaranteed untouched
-- **Regression risk:** low/medium/high, with the reasoning
-- **Rollback:** how to revert (plain commit revert, or data/config steps if any)
-- **Hot upgrade of DeployEx:** "safe" with the reason, or "full deployment" with the check that fails (see "Deciding Whether the Next Version Supports Hot Upgrade"). For a fix in the hot upgrade path, say if the bug fires during the upgrade into this version
+Every PR description must include the **Risk assessment** section of `.github/pull_request_template.md`.
+The template lists its fields and what each one says.
 
 Also include the risk assessment in the commit message body so it survives outside GitHub.
 For bug fixes, state how the bug was reproduced (ideally a test that fails without the fix).
