@@ -5,9 +5,11 @@ defmodule Foundation.Yaml do
   Provides structured access to deployment configuration including applications,
   monitoring settings, release adapters, and environment variables.
 
-  The configuration is loaded from a YAML file specified by the 
+  The configuration is loaded from a YAML file specified by the
   `DEPLOYEX_CONFIG_YAML_PATH` environment variable.
   """
+
+  require Logger
 
   @default_metrics_retention_time_ms :timer.hours(1)
   @default_logs_retention_time_ms :timer.hours(1)
@@ -926,6 +928,7 @@ defmodule Foundation.Yaml do
       secrets: parse_application_secrets(data["secrets"]),
       readiness:
         data["readiness"]
+        |> warn_if_readiness_unset(data["name"])
         |> parse_readiness()
         |> check_probe_port("readiness", data)
         |> check_readiness_function(data["language"] || @default_language),
@@ -933,6 +936,27 @@ defmodule Foundation.Yaml do
       oban: parse_oban(data["oban"])
     }
   end
+
+  # With no readiness section, the default (type: :otp) only checks that the application
+  # booted, not that it can actually answer a request - a release that boots but answers
+  # every request with an error is promoted anyway, since nothing here catches that. Said
+  # at every config load, which repeats at each periodic config check (every 30s by
+  # default) while a change to the file is pending but not yet applied. Set an explicit
+  # `readiness: {type: "otp"}` to keep the same check without the warning.
+  defp warn_if_readiness_unset(nil, name) do
+    label = if blank?(name), do: "an application with no name set", else: name
+
+    Logger.warning(
+      "#{label}: no readiness configured, defaulting to an OTP boot check only - a release " <>
+        "that boots but is otherwise broken (wrong port, every request failing, and the " <>
+        "like) is not detected and gets promoted. Set a readiness section (http or an otp " <>
+        "function) to catch that."
+    )
+
+    nil
+  end
+
+  defp warn_if_readiness_unset(data, _name), do: data
 
   # The Oban page of the dashboard is offered only for an application that has this section
   defp parse_oban(nil), do: nil
