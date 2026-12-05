@@ -147,6 +147,14 @@ defmodule Deployer.HotUpgrade.Application do
     {:ok, %{}}
   end
 
+  # The table holds the live state and messages of whichever hot upgrade is running right
+  # now, there is no source to rebuild it from but itself. An upgrade that changes the
+  # shape of Progress also changes this module, and starts writing and reading the new
+  # shape from then on; what is already in the table keeps the shape the run it belongs
+  # to was started with
+  @impl GenServer
+  def code_change(_old_vsn, state, _extra), do: {:ok, state}
+
   @impl GenServer
   def handle_call({:check, %Check{name: name} = params}, _from, state) do
     # A check that waited here behind a run would delete the release directory it has still to make permanent

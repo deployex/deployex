@@ -27,6 +27,12 @@ defmodule DeployexWeb.Cache do
     {:reply, :ok, state}
   end
 
+  # Each entry is whatever its caller last set, there is no source to rebuild it from
+  # but itself. An upgrade that changes what a key holds also changes the module that
+  # calls set/2 and get/1 for it, and starts writing and reading the new shape from then on
+  @impl true
+  def code_change(_old_vsn, state, _extra), do: {:ok, state}
+
   ### ==========================================================================
   ### Public functions
   ### ==========================================================================

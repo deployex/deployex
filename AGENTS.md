@@ -229,6 +229,7 @@ Other workflows: `releases.yaml` (release builds), `hot_upgrade.yaml` (hot upgra
 - **Max nesting depth:** 3 levels
 - **No tabs** - spaces only
 - Credo runs in `--strict` mode; fix all warnings before merging
+- Credo also runs [credo_hot_upgrades](https://github.com/deployex/credo_hot_upgrades), registered as a plugin in `.credo.exs`: checks for patterns that break a hot upgrade (a closure kept in a `GenServer`'s state, a process that never re-enters its loop through its module, a side effect in `Application.start/2` that never runs again, and the rest documented in [beam-hotupgrades](https://github.com/deployex/beam-hotupgrades))
 - Dialyzer PLT lives at `priv/plts/dialyzer.plt`
 - All compiler warnings are treated as errors in CI
 

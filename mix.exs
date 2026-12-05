@@ -169,6 +169,7 @@ defmodule Deployex.MixProject do
       {:mock, "~> 0.3.0", only: :test},
       {:meck, "~> 1.2", only: :test, override: true},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:credo_hot_upgrades, "~> 1.0", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
       {:jellyfish, "~> 1.0"}
     ]

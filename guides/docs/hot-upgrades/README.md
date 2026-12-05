@@ -314,6 +314,8 @@ Coding practices that make a project hot-upgradable (closures, `code_change/3`, 
 
 The one DeployEx-specific addition: exercising the upgrade before production belongs in CI. This project does that in [`hot_upgrade.yaml`](/.github/workflows/hot_upgrade.yaml): it checks out both tags, builds each, and publishes the target release with its hot-upgrade information as an artifact. It still does not apply the upgrade itself, that step is run by hand against a real node. The local guides walk through exactly that on a machine, see [Local-Elixir](/guides/docs/local-elixir/README.md). [myumbrella](https://github.com/deployex/myumbrella) goes further for a monitored application: its [`relup-guard.yml`](https://github.com/deployex/myumbrella/blob/main/.github/workflows/relup-guard.yml) uses [relup-guard-elixir](https://github.com/deployex/relup-guard-elixir) to actually apply the upgrade against a live node in CI, rather than only building and publishing it as an artifact for a later manual install.
 
+Before any of that, the same good practices can be checked statically, in the same step that already compiles the project: [credo_hot_upgrades](https://github.com/deployex/credo_hot_upgrades) is a Credo plugin with checks for the patterns [beam-hotupgrades](https://github.com/deployex/beam-hotupgrades) documents, a closure kept in a `GenServer`'s state, a process that never re-enters its loop through its module, a side effect in `Application.start/2` that a hot upgrade will never re-run, and the rest. It costs milliseconds rather than a release build and a real upgrade, so it belongs before `relup-guard-elixir`, not instead of it: this project runs it through `mix credo --strict`, see its [`.credo.exs`](/.credo.exs).
+
 ## Checking whether a hot upgrade is possible
 
 See [Checking whether a hot upgrade is possible](https://github.com/deployex/beam-hotupgrades#checking-whether-a-hot-upgrade-is-possible) for the generic checks (toolchain comparison, package metadata, `release_handler:which_releases/0`). What follows is specific to DeployEx.
@@ -619,6 +621,7 @@ The general `appup`/`relup`/`release_handler` terms are in [beam-hotupgrades' gl
 
 - [beam-hotupgrades](https://github.com/deployex/beam-hotupgrades) - the BEAM hot upgrade mechanism, good practices, and pitfalls, not specific to DeployEx
 - [Jellyfish Documentation][jyf] - AppUp file generation
+- [credo_hot_upgrades](https://github.com/deployex/credo_hot_upgrades) - Credo checks for hot-upgrade-unsafe patterns, caught statically before a release is even built
 - [myumbrella](https://github.com/deployex/myumbrella) - Real-world implementation example, including a hot-upgrade CI check that applies a real upgrade
 
 [jyf]: https://github.com/deployex/jellyfish

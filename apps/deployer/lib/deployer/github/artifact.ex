@@ -61,6 +61,13 @@ defmodule Deployer.Github.Artifact do
     {:ok, %{}}
   end
 
+  # The table holds a run/stop flag for each download in flight, written and read by
+  # whichever process asked for that download. There is nothing to rebuild for it: an
+  # upgrade that changes its shape also changes this module, and starts writing and
+  # reading the new shape from then on
+  @impl true
+  def code_change(_old_vsn, state, _extra), do: {:ok, state}
+
   @impl true
   def handle_cast({:download_artifact, data}, state) do
     do_download_artifact(data)

@@ -48,6 +48,12 @@ defmodule Foundation.Notifications.Recent.Server do
 
   def handle_info(_message, state), do: {:noreply, state}
 
+  # Each entry is a %Recent{} written once as its event arrived, there is no source to
+  # rebuild it from but itself. An upgrade that changes its shape also changes this
+  # module, and starts writing and reading the new shape from then on
+  @impl true
+  def code_change(_old_vsn, state, _extra), do: {:ok, state}
+
   ### ==========================================================================
   ### Public APIs
   ### ==========================================================================

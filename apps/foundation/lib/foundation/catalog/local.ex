@@ -65,6 +65,12 @@ defmodule Foundation.Catalog.Local do
     {:reply, :ok, state}
   end
 
+  # Each entry is a session token issued at sign-in, there is no source to rebuild it
+  # from but itself. An upgrade that changes its shape also changes this module, and
+  # starts writing and reading the new shape from then on
+  @impl true
+  def code_change(_old_vsn, state, _extra), do: {:ok, state}
+
   @impl true
   def add_user_session_token(user_token) do
     Common.call_gen_server(__MODULE__, {:add_token, user_token})

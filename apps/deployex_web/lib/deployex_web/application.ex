@@ -14,8 +14,16 @@ defmodule DeployexWeb.Application do
   ### ==========================================================================
   @impl true
   def start(_type, _args) do
+    # These three warn about, or react to, the OAuth/token env and YAML config,
+    # which cannot change without a full restart, and Audit.attach/0 reattaches
+    # through a __MODULE__-qualified capture that already dispatches to
+    # whatever code is current. A hot upgrade has nothing stale to refresh here
+    # even though start/2 does not run again for it.
+    # credo:disable-for-next-line CredoHotUpgrades.Check.ApplicationStartSideEffects
     Config.warn_if_incomplete()
+    # credo:disable-for-next-line CredoHotUpgrades.Check.ApplicationStartSideEffects
     Tokens.warn_if_misconfigured()
+    # credo:disable-for-next-line CredoHotUpgrades.Check.ApplicationStartSideEffects
     Audit.attach()
 
     children = [

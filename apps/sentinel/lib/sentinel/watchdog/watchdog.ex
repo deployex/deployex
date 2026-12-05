@@ -101,6 +101,16 @@ defmodule Sentinel.Watchdog do
      }}
   end
 
+  # Rebuilds every config and data entry right away, the same reset init/1 does for a
+  # fresh table, so a release that changes Data, a config's shape or a threshold reads
+  # its own instead of what the old code left
+  @impl true
+  def code_change(_old_vsn, %{monitored_nodes: monitored_nodes} = state, _extra) do
+    reset_deployex_statistic()
+    Enum.each(monitored_nodes, &reset_application_statistic/1)
+    {:ok, state}
+  end
+
   @impl true
   def handle_call({:reset_app_statistics, "deployex"}, _from, state) do
     reset_deployex_statistic()

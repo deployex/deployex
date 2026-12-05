@@ -13,7 +13,11 @@ defmodule Foundation.Application do
 
   @impl true
   def start(_type, _args) do
-    # Before anything else logs: the YAML can ask for the logs as JSON
+    # Before anything else logs: the YAML can ask for the logs as JSON. Its
+    # own log_format setting cannot change without a full restart, so a hot
+    # upgrade has nothing new to apply here even though start/2 does not run
+    # again for it.
+    # credo:disable-for-next-line CredoHotUpgrades.Check.ApplicationStartSideEffects
     Foundation.LogFormat.apply()
 
     children =
