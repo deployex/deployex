@@ -123,14 +123,24 @@ defmodule DeployexWeb.Authorization do
   @spec guard_events(LiveView.Socket.t(), role()) :: LiveView.Socket.t()
   def guard_events(socket, :admin), do: socket
 
-  def guard_events(socket, role) do
-    LiveView.attach_hook(socket, :authorization, :handle_event, fn event, params, socket ->
-      if event_allowed?(role, socket.view, event, params) do
-        {:cont, socket}
-      else
-        {:halt, LiveView.put_flash(socket, :error, @refused)}
-      end
-    end)
+  def guard_events(socket, _role) do
+    LiveView.attach_hook(socket, :authorization, :handle_event, &__MODULE__.guard_event/3)
+  end
+
+  # Public, and takes none of what guard_events/2 closed over, so the hook
+  # above goes through __MODULE__: a hot upgrade of this module replaces the
+  # hidden function a closure would have pointed at, but not this one. The
+  # role it needs is read from socket.assigns.role, set before any client
+  # event reaches a mounted LiveView, rather than captured.
+  @doc false
+  @spec guard_event(String.t(), map(), LiveView.Socket.t()) ::
+          {:cont, LiveView.Socket.t()} | {:halt, LiveView.Socket.t()}
+  def guard_event(event, params, socket) do
+    if event_allowed?(socket.assigns.role, socket.view, event, params) do
+      {:cont, socket}
+    else
+      {:halt, LiveView.put_flash(socket, :error, @refused)}
+    end
   end
 
   ### ==========================================================================

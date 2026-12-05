@@ -40,6 +40,13 @@ defmodule Host.Info.Server do
     {:ok, %{self_node: Node.self(), table: table}}
   end
 
+  # Rebuilds the table right away, rather than leaving it to the next scheduled update
+  @impl true
+  def code_change(_old_vsn, %{self_node: self_node, table: table} = state, _extra) do
+    :ets.insert(table, {:host_info, host_info(self_node)})
+    {:ok, state}
+  end
+
   @impl true
   def handle_info(:update_info, %{self_node: self_node, table: table} = state) do
     host_info = host_info(self_node)

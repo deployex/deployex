@@ -72,10 +72,15 @@ defmodule Foundation.OnePassword.Cli do
     end
   end
 
-  # The output of a failed command is not returned, it could hold part of the item
-  defp collect(port, output, deadline, timeout_ms) do
+  # The output of a failed command is not returned, it could hold part of the item.
+  # Public so the recursive call below goes through __MODULE__: a hot upgrade
+  # replaces this module while the loop runs, and a call that stays on the
+  # module's bare name keeps running the version it started on until it is
+  # purged and the process holding it killed.
+  @doc false
+  def collect(port, output, deadline, timeout_ms) do
     receive do
-      {^port, {:data, data}} -> collect(port, [output, data], deadline, timeout_ms)
+      {^port, {:data, data}} -> __MODULE__.collect(port, [output, data], deadline, timeout_ms)
       {^port, {:exit_status, 0}} -> {:ok, IO.iodata_to_binary(output)}
       {^port, {:exit_status, status}} -> {:error, {:op_exit_status, status}}
     after
@@ -93,9 +98,10 @@ defmodule Foundation.OnePassword.Cli do
     flush(port)
   end
 
-  defp flush(port) do
+  @doc false
+  def flush(port) do
     receive do
-      {^port, _message} -> flush(port)
+      {^port, _message} -> __MODULE__.flush(port)
     after
       0 -> :ok
     end

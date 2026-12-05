@@ -162,6 +162,12 @@ defmodule Deployer.Lock do
     {:ok, %{}}
   end
 
+  # Each entry is the live state of a lock some worker holds right now, there is no
+  # source to rebuild it from but itself. An upgrade that changes its shape also
+  # changes this module, and starts writing and reading the new shape from then on
+  @impl true
+  def code_change(_old_vsn, state, _extra), do: {:ok, state}
+
   # The entry of a worker that is gone goes with it. Its lock is released by :global
   @impl true
   def handle_cast({:monitor, owner}, state) do

@@ -72,6 +72,18 @@ defmodule Sentinel.Liveness do
     {:ok, %{liveness_check_interval: liveness_check_interval}}
   end
 
+  # Reshapes every entry to the Data struct this code defines, so a release that adds
+  # or removes one of its fields reads every existing streak with that shape from here
+  # on, rather than only the ones a later probe or reset rewrites
+  @impl true
+  def code_change(_old_vsn, state, _extra) do
+    for {sname, data} <- :ets.tab2list(@liveness_data) do
+      :ets.insert(@liveness_data, {sname, struct(Data, Map.from_struct(data))})
+    end
+
+    {:ok, state}
+  end
+
   @impl true
   def handle_info(:liveness_check, %{liveness_check_interval: liveness_check_interval} = state) do
     # The list is read fresh on every check, rather than tracked through new-deploy events,
