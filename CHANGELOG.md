@@ -6,6 +6,9 @@
 
  * [`PULL-439`](https://github.com/deployex/deployex/pull/439) `account_name` is now required in `deployex.yaml`/the Helm chart's `deployexConfig`. A deployment that left it blank never deployed any version, looping `{:error, :enoent}` forever with no crash and no error pointing at the real cause; it now fails at startup (or at `helm install`/`helm upgrade`) with a clear message instead. Set `account_name` if you were not already.
 
+### Bug fixes
+ * [`PULL-453`](https://github.com/deployex/deployex/pull/453) Fix the YAML guide's `log_format` entry, which claimed a monitored application's log lines carry a `service` field with `monitored_app_log_stdout` on. They do not; only DeployEx's own lines get that treatment.
+
 ## 1.0.0 🚀 (2026-11-29)
 
 ### Backwards incompatible changes from 0.10.0
