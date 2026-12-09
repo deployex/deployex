@@ -202,7 +202,7 @@ The release version file __MUST__ be formatted in JSON and include the following
 
 The JSON file __MUST__ be stored at the following path: `/versions/{monitored_app}/{env}/current.json`
 
-Whoever can write to that path decides what runs on the hosts. Set `release_public_key` for the application, and have the pipeline sign `current.json`, with the [`deployex/sign-release`](https://github.com/deployex/sign-release) action for instance: a signed file also carries `app`, `env`, `checksum` and `signed_at`, and is published with `current.json.sig` next to it. See [Signing monitored-app releases](../yaml/README.md#signing-monitored-app-releases).
+Whoever can write to that path decides what runs on the hosts. Set `release_public_key` for the application, and have the pipeline sign `current.json`, with the [`deployex/current-json`](https://github.com/deployex/current-json) action for instance: a signed file also carries `app`, `env`, `checksum` and `signed_at`, and is published with `current.json.sig` next to it. See [Signing monitored-app releases](../yaml/README.md#signing-monitored-app-releases).
 
 ### Release package
 
