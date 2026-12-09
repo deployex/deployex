@@ -1,6 +1,7 @@
 defmodule Foundation.YamlTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
   import Mock
 
   alias Foundation.Yaml
@@ -1550,6 +1551,48 @@ defmodule Foundation.YamlTest do
       end
     end
 
+    test "warns once per application when the section is absent" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_aws_default end]}
+      ]) do
+        log =
+          capture_log(fn ->
+            {:ok, %{applications: [app | _rest]}} = Yaml.load()
+            assert app.readiness == %Yaml.Readiness{type: :otp, min_ready_ms: 30_000}
+          end)
+
+        assert [_] = Regex.scan(~r/myphoenixapp: no readiness configured/, log)
+        assert [_] = Regex.scan(~r/myumbrella: no readiness configured/, log)
+      end
+    end
+
+    test "names the application as unnamed when it has no name set" do
+      path = unnamed_application_yaml()
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        log = capture_log(fn -> Yaml.load() end)
+
+        assert log =~ "an application with no name set: no readiness configured"
+      end
+    end
+
+    test "does not warn for an application that has a readiness section set" do
+      # @yaml_aws_default has two applications; readiness_yaml/2 only adds the section to
+      # the first one (myphoenixapp), so only that one's warning should be gone.
+      path = readiness_yaml("elixir", ~s(type: "timeout"))
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        log = capture_log(fn -> Yaml.load() end)
+
+        refute log =~ "myphoenixapp: no readiness configured"
+      end
+    end
+
     test "defaults min_ready_ms and type in a partial section" do
       for {section, expected} <- [
             {~s(type: "timeout"), %Yaml.Readiness{type: :timeout, min_ready_ms: 30_000}},
@@ -1681,6 +1724,28 @@ defmodule Foundation.YamlTest do
         assert app.readiness.function == {Health, :ready, 0}
       end
     end
+  end
+
+  # Drops the first application's `name` key, leaving the rest of its fields untouched.
+  defp unnamed_application_yaml do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "deployex-unnamed-application-#{System.unique_integer([:positive])}.yaml"
+      )
+
+    content =
+      @yaml_aws_default
+      |> File.read!()
+      |> String.replace(
+        ~s(  - name: "myphoenixapp"\n    language: "elixir"\n),
+        ~s(  - language: "elixir"\n),
+        global: false
+      )
+
+    File.write!(path, content)
+    on_exit(fn -> File.rm(path) end)
+    path
   end
 
   defp readiness_yaml(language, section) do
