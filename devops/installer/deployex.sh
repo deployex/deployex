@@ -11,11 +11,8 @@ DEFAULT_DEPLOYEX_MONITORED_APP_LOG_PATH="/var/log/monitored-apps"
 # Public half of the Ed25519 key releases.yaml/testing-release.yaml sign checksum.txt
 # with. Pinned here so a compromised release channel cannot swap in its own key along
 # with the artifacts. Keep this in sync with devops/installer/release-signing-key.pub.
-# PLACEHOLDER: the matching private key was generated and discarded without being
-# saved or shared, so every signature check fails until the real key is in place -
-# see "Release signing" in SECURITY.md before cutting a release with this script.
 DEPLOYEX_RELEASE_PUBLIC_KEY='-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAR3gPDOtBxBTL3Yp8GfID6ibrCPHV8+PfAIa+rW2WpO8=
+MCowBQYDK2VwAyEAB2P85Y9YwypkcxlUVEsSTu87wE3FVg3yeh8jyxkVjwg=
 -----END PUBLIC KEY-----'
 
 # Function to display usage information

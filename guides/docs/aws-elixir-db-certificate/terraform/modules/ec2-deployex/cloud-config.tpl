@@ -42,7 +42,7 @@ write_files:
     permissions: "0644"
     content: |
       -----BEGIN PUBLIC KEY-----
-      MCowBQYDK2VwAyEAR3gPDOtBxBTL3Yp8GfID6ibrCPHV8+PfAIa+rW2WpO8=
+      MCowBQYDK2VwAyEAB2P85Y9YwypkcxlUVEsSTu87wE3FVg3yeh8jyxkVjwg=
       -----END PUBLIC KEY-----
   - path: /home/root/deployex.yaml
     owner: root:root
