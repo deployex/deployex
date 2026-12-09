@@ -25,13 +25,18 @@ Put each version under its own prefix, with the files of the GitHub release that
 
 ```
 s3://my-deployex-releases/deployex/0.10.1/checksum.txt
+s3://my-deployex-releases/deployex/0.10.1/checksum.txt.sig
 s3://my-deployex-releases/deployex/0.10.1/deployex.sh
 s3://my-deployex-releases/deployex/0.10.1/deployex-ubuntu-24.04-otp-28.tar.gz
 ```
 
 The tarball name is `deployex-<os_target>-otp-<otp_version>.tar.gz`, from the DeployEx YAML. An arm64 host takes
-`deployex-<os_target>-arm64-otp-<otp_version>.tar.gz`. Upload `checksum.txt` as it is:
-the installer checks the tarball against it, and cloud-init checks `deployex.sh` against it.
+`deployex-<os_target>-arm64-otp-<otp_version>.tar.gz`. Upload `checksum.txt` and `checksum.txt.sig` as they are:
+the installer verifies `checksum.txt` with the signature and the release key it pins, and stops without it, then checks
+the tarball against `checksum.txt`. Cloud-init checks `deployex.sh` the same way.
+
+The pipeline is where the release is verified first, with the key kept in your own repository, copied once from
+`devops/installer/release-signing-key.pub` of the DeployEx repository. See [SECURITY.md](https://github.com/deployex/deployex/blob/main/SECURITY.md).
 
 A pipeline step that downloads, scans and uploads a version:
 
@@ -40,7 +45,10 @@ set -euo pipefail
 VERSION=0.10.1
 mkdir -p "release/${VERSION}" && cd "release/${VERSION}"
 gh release download "${VERSION}" -R deployex/deployex \
-  -p checksum.txt -p deployex.sh -p "deployex-ubuntu-24.04*-otp-28.tar.gz"
+  -p checksum.txt -p checksum.txt.sig -p deployex.sh -p "deployex-ubuntu-24.04*-otp-28.tar.gz"
+# release-signing-key.pub is the copy in this repository, not one from the release.
+openssl pkeyutl -verify -pubin -inkey "${OLDPWD}/release-signing-key.pub" \
+  -rawin -in checksum.txt -sigfile checksum.txt.sig
 sha256sum --check --ignore-missing checksum.txt
 # Scan the files here, and stop if the scan fails.
 aws s3 cp . "s3://my-deployex-releases/deployex/${VERSION}/" --recursive
@@ -111,7 +119,8 @@ instead, and change two servers in the nginx config of the other guides:
 
 ## 6. Install the first version from the bucket
 
-In cloud-init, take `deployex.sh` and `checksum.txt` from the bucket, check the installer, and install. `DX_VERSION` is the
+In cloud-init, take `deployex.sh`, `checksum.txt` and `checksum.txt.sig` from the bucket, check the installer, and install.
+The release key is the file the templates write to `/home/root/deployex-release-key.pub`. `DX_VERSION` is the
 version to install. The AWS-Elixir, AWS-Erlang and AWS-Gleam guides read it from the `deployex_version` instance tag and
 write it into the YAML with `sed`. Keep both steps. The AWS-Elixir-DB-CertManager guide renders the version into its
 template, so there set `DX_VERSION="${deployex_version}"` first. Then, in place of their `wget` of `deployex.sh` and their
@@ -122,6 +131,8 @@ BASE="s3://my-deployex-releases/deployex"
 cd /home/root
 aws s3 cp --region us-east-2 "$BASE/$DX_VERSION/deployex.sh" deployex.sh &&
   aws s3 cp --region us-east-2 "$BASE/$DX_VERSION/checksum.txt" checksum.txt &&
+  aws s3 cp --region us-east-2 "$BASE/$DX_VERSION/checksum.txt.sig" checksum.txt.sig &&
+  openssl pkeyutl -verify -pubin -inkey deployex-release-key.pub -rawin -in checksum.txt -sigfile checksum.txt.sig &&
   grep ' deployex.sh$' checksum.txt | sha256sum --check ||
   { echo "cannot get or check deployex.sh $DX_VERSION, DeployEx not installed" >&2; exit 1; }
 chmod a+x deployex.sh
@@ -142,14 +153,23 @@ All `runcmd` steps run as one script, so `exit 1` also stops the steps after it.
 If the tag names a version that is not in the bucket yet, the self-upgrade fails and does not try that version again. After the
 upload, retry it as the [Hot Upgrades](../hot-upgrades/README.md#method-4-terraform-iac-self-upgrade) guide says.
 
-The `deployex.sh` on the host must be one that reads `s3://`. A host installed from the bucket has it. On an older host,
-replace it with the one of the new version first. `aws s3 cp` writes a new file without the exec bit, so set it again:
+The `deployex.sh` on the host must be one that reads `s3://`. A host installed from the bucket has it, and replaces
+itself with the one of another version, verified with the release key it pins:
+
+```bash
+./deployex.sh --self-update --set-version <version> --dist 's3://my-deployex-releases/deployex/{version}'
+```
+
+On an older host, with a script from before `--self-update` existed, replace it by hand once. `aws s3 cp` writes a new
+file without the exec bit, so set it again:
 
 ```bash
 BASE="s3://my-deployex-releases/deployex/<version>"
 cd /home/root
 aws s3 cp --region us-east-2 "$BASE/deployex.sh" deployex.sh.new &&
   aws s3 cp --region us-east-2 "$BASE/checksum.txt" checksum.txt &&
+  aws s3 cp --region us-east-2 "$BASE/checksum.txt.sig" checksum.txt.sig &&
+  openssl pkeyutl -verify -pubin -inkey deployex-release-key.pub -rawin -in checksum.txt -sigfile checksum.txt.sig &&
   grep ' deployex.sh$' checksum.txt | sed 's/deployex.sh$/deployex.sh.new/' | sha256sum --check &&
   chmod a+x deployex.sh.new && mv deployex.sh.new deployex.sh
 ```

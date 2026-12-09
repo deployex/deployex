@@ -191,6 +191,7 @@ jobs:
       - name: Prepare installer and checksum
         run: |
           cp devops/installer/deployex.sh .
+          cp devops/installer/release-signing-key.pub .
           sha256sum deployex.sh > deployex.sh.sha256
 
       - uses: actions/upload-artifact@v7
@@ -199,6 +200,7 @@ jobs:
           path: |
             deployex.sh
             deployex.sh.sha256
+            release-signing-key.pub
 
   copyChangelog:
     if: github.event.base_ref == 'refs/heads/main'
@@ -227,14 +229,26 @@ jobs:
           # Only the files this job actually publishes - the digests-* and
           # the docker/build-push-action attestation bundles are unrelated
           # to the release and have caused transient download failures here.
-          pattern: "{deployex-*.tar.gz,deployex.sh,CHANGELOG.md}"
+          pattern: "{deployex-*.tar.gz,deployex.sh,release-signing-key.pub,CHANGELOG.md}"
           merge-multiple: true
 
       - name: Create checksums file
         run: cat *.sha256 > checksum.txt
 
+      # checksum.txt lists the hash of every tarball and of deployex.sh, so signing
+      # it once covers all of them; a renamed or swapped entry breaks the signature.
+      # The private key only needs to exist in this one job, not in every matrix build.
+      - name: Sign checksums
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          key=$(mktemp)
+          trap 'shred -u "$key" 2>/dev/null || rm -f "$key"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in checksum.txt -out checksum.txt.sig
+
       - name: Release the files
         uses: ncipollo/release-action@v1
         with:
-          artifacts: "deployex-*.tar.gz, deployex.sh, checksum.txt"
+          artifacts: "deployex-*.tar.gz, deployex.sh, checksum.txt, checksum.txt.sig, release-signing-key.pub"
           bodyFile: "CHANGELOG.md"
