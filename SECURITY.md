@@ -105,16 +105,31 @@ There is no private key here: nothing for DeployEx to generate, hold as a secret
 `dockerManifest` signs the digest of the multi-arch manifest it creates, not each per-arch image on its own.
 The manifest's digest already covers the per-arch digests it lists, so a tag, or a pull that resolves through it to one architecture, is covered by the same signature.
 
-Verify an image with:
+Verify an image by its digest, and deploy that same digest:
 
 ```bash
-cosign verify ghcr.io/deployex/deployex:<version> \
-  --certificate-identity-regexp 'https://github.com/deployex/deployex/.github/workflows/releases.yaml@.*' \
+IMAGE=ghcr.io/deployex/deployex
+DIGEST=$(docker buildx imagetools inspect "$IMAGE:<version>" --format '{{json .}}' | jq -r '.manifest.digest')
+
+cosign verify "$IMAGE@$DIGEST" \
+  --certificate-identity-regexp '^https://github\.com/deployex/deployex/\.github/workflows/releases\.yaml@refs/tags/.+$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+# then run "$IMAGE@$DIGEST", not "$IMAGE:<version>"
 ```
 
-A successful verification means Fulcio issued the signing certificate to a run of this workflow, in this repository, and Rekor recorded it publicly.
-It does not mean the code the image was built from is good, and it does not mean a tag still points at the image that was signed: a tag can be moved to a different, unsigned image after the fact, and this does not detect that.
+The identity is anchored to `refs/tags/`: releases only run on a tag push, so a certificate issued to a run of this workflow from a branch is refused.
+For one release, `--certificate-identity` with the full value ending in `@refs/tags/<version>` is stricter still.
+The image is signed with cosign 3; verify with cosign 3 or later.
+
+A tag can be moved to a different, unsigned image after the fact.
+Verifying `"$IMAGE:<version>"` and then pulling the tag again leaves a gap between the two; verifying a digest and running that digest does not.
+On Kubernetes, an admission policy (Kyverno, or the Sigstore policy controller) can run the same check on every pod, with the same identity and issuer.
+
+A successful verification means Fulcio issued the signing certificate to a run of this workflow, in this repository, on a tag, and Rekor recorded it publicly.
+It does not mean the code the image was built from is good.
+
+`releases.yaml` runs this same verification right after signing, and the GitHub release is only published once it passes.
 
 `testing-release.yaml` does not build or push a Docker image, so there is nothing there to sign yet.
 
