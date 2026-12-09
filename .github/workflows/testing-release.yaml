@@ -123,3 +123,48 @@ jobs:
           for file in deployex-*.tar.gz deployex.sh checksum.txt checksum.txt.sig; do
             aws s3 cp "$file" "s3://${{ secrets.CLOUD_TEST_STORAGE }}"
           done
+
+  # Everything above is simulated or mocked at some level (build artifacts staged on the
+  # runner, ExUnit faking fetch_release_file). This job is the one place that is not: a
+  # clean Ubuntu container, a real network fetch of what upload_aws just signed and
+  # uploaded, and the installer verifying and replacing itself with no shortcuts.
+  verify_self_update:
+    if: github.event.base_ref != 'refs/heads/main'
+    name: Verify self-update in a clean Ubuntu container
+    needs: [upload_aws]
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq openssl wget awscli ca-certificates yq >/dev/null
+
+      - name: Fetch the installer this run just published
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: sa-east-1
+        run: |
+          aws s3 cp "s3://${{ secrets.CLOUD_TEST_STORAGE }}/deployex.sh" deployex.sh
+          chmod +x deployex.sh
+          cp deployex.sh deployex-before.sh
+
+      # self-update's own unconditional config-file read (every operation needs one, not
+      # just --install) is satisfied with a minimal file; the version comes from
+      # --set-version instead.
+      - name: Minimal config file
+        run: |
+          echo "version: null" > deployex.yaml
+
+      - name: Self-update against the real test distribution channel
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: sa-east-1
+        run: |
+          ./deployex.sh --self-update --set-version "${{ github.ref_name }}" --dist "s3://${{ secrets.CLOUD_TEST_STORAGE }}"
+          diff -q deployex-before.sh deployex.sh
