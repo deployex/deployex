@@ -32,6 +32,16 @@ write_files:
       aws secretsmanager get-secret-value --secret-id myappname-${account_name}-otp-tls-crt | jq -r .SecretString > /usr/local/share/ca-certificates/deployex.crt
       aws secretsmanager get-secret-value --secret-id myappname-${account_name}-otp-tls-crt | jq -r .SecretString > /usr/local/share/ca-certificates/myappname.crt
       echo "[OK]"
+  # The key DeployEx signs its releases with, kept here, in your own infrastructure code,
+  # so that a release channel that was tampered with cannot bring its own. Copied from
+  # devops/installer/release-signing-key.pub of the DeployEx repository, see SECURITY.md.
+  - path: /home/root/deployex-release-key.pub
+    owner: root:root
+    permissions: "0644"
+    content: |
+      -----BEGIN PUBLIC KEY-----
+      MCowBQYDK2VwAyEAB2P85Y9YwypkcxlUVEsSTu87wE3FVg3yeh8jyxkVjwg=
+      -----END PUBLIC KEY-----
   - path: /home/root/deployex.yaml
     owner: root:root
     permissions: "0644"
@@ -349,8 +359,16 @@ runcmd:
     done
     [ -n "$DX_VERSION" ] || { echo "deployex_version tag unavailable through IMDS, DeployEx not installed" >&2; exit 1; }
     sed -i "s|__DEPLOYEX_VERSION__|$DX_VERSION|g" /home/root/deployex.yaml
-    wget https://github.com/deployex/deployex/releases/download/$DX_VERSION/deployex.sh -P /home/root ||
-      { echo "cannot download deployex.sh $DX_VERSION, DeployEx not installed" >&2; exit 1; }
+    cd /home/root
+    for DX_FILE in deployex.sh checksum.txt checksum.txt.sig; do
+      wget -O "$DX_FILE" "https://github.com/deployex/deployex/releases/download/$DX_VERSION/$DX_FILE" ||
+        { echo "cannot download $DX_FILE $DX_VERSION, DeployEx not installed" >&2; exit 1; }
+    done
+    # The installer runs as root, so it is checked before it runs: checksum.txt against
+    # the release key pinned above, then the installer against the hash checksum.txt lists.
+    openssl pkeyutl -verify -pubin -inkey deployex-release-key.pub -rawin -in checksum.txt -sigfile checksum.txt.sig &&
+      grep ' deployex.sh$' checksum.txt | sha256sum -c - ||
+      { echo "deployex.sh $DX_VERSION is not the one the release key signed, DeployEx not installed" >&2; exit 1; }
     chmod a+x /home/root/deployex.sh
     /home/root/deployex.sh --install /home/root/deployex.yaml
   # Install and configure CloudWatch agent
