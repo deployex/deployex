@@ -1020,7 +1020,8 @@ defmodule Deployer.Engine.Worker do
         new_sname: new_sname,
         new_sname_new_path: Catalog.new_path(new_sname),
         current_version: current_version,
-        release_version: release_version
+        release_version: release_version,
+        checksum: Map.get(release, :checksum)
       }
 
       case Release.download_and_unpack(release_info) do

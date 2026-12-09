@@ -350,6 +350,7 @@ defmodule Foundation.Yaml do
       :monitoring,
       :certificates,
       :secrets,
+      :release_public_key,
       readiness: %Foundation.Yaml.Readiness{},
       liveness: nil,
       oban: nil
@@ -369,7 +370,8 @@ defmodule Foundation.Yaml do
             secrets: Foundation.Yaml.Secrets.t() | nil,
             readiness: Foundation.Yaml.Readiness.t(),
             liveness: Foundation.Yaml.Liveness.t() | nil,
-            oban: Foundation.Yaml.Oban.t() | nil
+            oban: Foundation.Yaml.Oban.t() | nil,
+            release_public_key: binary() | nil
           }
   end
 
@@ -930,8 +932,30 @@ defmodule Foundation.Yaml do
         |> check_probe_port("readiness", data)
         |> check_readiness_function(data["language"] || @default_language),
       liveness: data["liveness"] |> parse_liveness() |> check_probe_port("liveness", data),
-      oban: parse_oban(data["oban"])
+      oban: parse_oban(data["oban"]),
+      release_public_key: parse_release_public_key(data["release_public_key"])
     }
+  end
+
+  # Gates release signature/checksum verification for this application - absent, every
+  # download of this application's current.json and release tarball is trusted exactly as
+  # before. Set, both are checked, see Deployer.Release.
+  defp parse_release_public_key(nil), do: nil
+
+  defp parse_release_public_key(value) when is_binary(value) do
+    with {:ok, decoded} <- Base.decode64(value),
+         true <- byte_size(decoded) == 32 do
+      decoded
+    else
+      _ -> raise_release_public_key(value)
+    end
+  end
+
+  defp parse_release_public_key(value), do: raise_release_public_key(value)
+
+  defp raise_release_public_key(value) do
+    raise "release_public_key #{inspect(value)} not supported, expected a base64-encoded " <>
+            "32-byte Ed25519 public key"
   end
 
   # The Oban page of the dashboard is offered only for an application that has this section

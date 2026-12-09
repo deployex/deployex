@@ -8,10 +8,15 @@ defmodule Foundation.Catalog.Version do
 
   `from_version` is the version a hot upgrade started from, `nil` for a full deployment. With
   `version` it names the relup of that upgrade, see `Foundation.Catalog.relup/3`.
+
+  `checksum` carries forward `Deployer.Release.Version.checksum`, so a version deployed once
+  with a verified signature still has its tarball checked on a later fallback to it. A record
+  written before this field existed has no such key, same as `hot_upgrade_config_change`.
   """
   @type t :: %__MODULE__{
           version: String.t() | nil,
           hash: String.t() | nil,
+          checksum: String.t() | nil,
           pre_commands: list(),
           hot_upgrade_config_change: boolean() | nil,
           from_version: String.t() | nil,
@@ -25,6 +30,7 @@ defmodule Foundation.Catalog.Version do
 
   defstruct version: nil,
             hash: nil,
+            checksum: nil,
             pre_commands: [],
             hot_upgrade_config_change: nil,
             from_version: nil,

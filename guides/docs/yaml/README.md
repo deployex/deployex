@@ -300,6 +300,12 @@ applications:
       adapter: "1password-connect"     # 1password-connect, 1password-cli or directory
       path: "vaults/production/items/myphoenixapp"
 
+    # Release signing (optional, disabled by default). A base64-encoded 32-byte Ed25519
+    # public key. When set, DeployEx downloads current.json.sig next to current.json, verifies
+    # it, and only then trusts current.json's checksum field to check the downloaded release
+    # tarball - see "Signing monitored-app releases". Absent, nothing here is checked, as before.
+    release_public_key: "N8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY="
+
     # Oban (optional). Shows the background jobs of the application in the Oban page of the
     # dashboard, read from its database. See "Application Oban" and the Oban guide
     oban:
@@ -536,6 +542,54 @@ Three things to know about a provider on a hot upgrade:
 
 Both can be used by the same application: the provider runs after the environment is set, so it can read from it.
 
+## Signing monitored-app releases
+
+DeployEx trusts whatever `current.json` and the release tarball a storage backend (S3, GCS, Azure Storage, a local path) hands it - there is no checksum or signature by default, the same as before this section existed.
+Setting `release_public_key` on an application (see [Configuration Structure](#configuration-structure)) turns on verification for that application only; every other application is unaffected.
+
+DeployEx does not build or sign these artifacts - that is the application's own release pipeline.
+This is the file layout and the producing-side recipe it has to follow.
+
+### File layout
+
+Next to the `current.json` a storage backend already serves at `versions/<app>/<env>/current.json`, the pipeline publishes two more things:
+
+- `current.json` itself gains one field, `checksum`: the sha256 hex digest of that version's release tarball (`dist/<app>/<app>-<version>.tar.gz`).
+- `current.json.sig`, a detached Ed25519 signature over the exact bytes of `current.json` (not a re-encoding of it - whitespace and key order must be the published bytes, since that is what gets verified).
+
+One signature covers both: verifying `current.json.sig` against `current.json` authenticates `version`, `pre_commands` and `hot_upgrade_config_change` directly, and `checksum` transitively authenticates the tarball once DeployEx downloads it and checks its own sha256 against that field.
+A `release_public_key` set with no matching `checksum`/`current.json.sig` published is a hard failure: DeployEx logs it and keeps running the version it already has, the same as a bad signature.
+
+### Generating the keypair
+
+```bash
+openssl genpkey -algorithm Ed25519 -out release-signing-key.pem
+openssl pkey -in release-signing-key.pem -pubout -outform DER -out release-signing-key.der
+# Last 32 bytes of the DER file are the raw public key; this is what release_public_key expects
+tail -c 32 release-signing-key.der | base64
+```
+
+Keep `release-signing-key.pem` out of the repository and out of the release pipeline's logs - store it as a secret in whatever the pipeline already uses (a repository or CI secret, a secrets manager). Only the base64 output goes into `deployex.yaml`.
+
+### Signing a release, as a build step
+
+```bash
+# $VERSION is this release's version, $TARBALL its tarball, already uploaded to dist/<app>/
+CHECKSUM=$(sha256sum "$TARBALL" | awk '{print $1}')
+jq -n --arg version "$VERSION" --arg checksum "$CHECKSUM" \
+  '{version: $version, checksum: $checksum}' > current.json
+
+openssl pkeyutl -sign -rawin -inkey release-signing-key.pem \
+  -in current.json -out current.json.sig
+
+# Upload current.json and current.json.sig to versions/<app>/<env>/, replacing the
+# unsigned current.json a pipeline without this step would have published instead.
+```
+
+Any `pre_commands` or `hot_upgrade_config_change` the release needs go into the same `jq` call, exactly as an unsigned `current.json` would carry them - signing does not change what current.json otherwise contains.
+
+A rotated key means regenerating the pair, updating `release_public_key` in `deployex.yaml`, and restarting DeployEx (this field is not picked up by the runtime upgrade watcher, see [Runtime Configuration Upgrades](#runtime-configuration-upgrades)) before the pipeline starts signing with the new key - a release signed with the new key but verified against the still-pinned old one fails closed, same as any other bad signature.
+
 ## Running behind a TLS-terminating proxy
 
 DeployEx can run behind anything that terminates TLS and forwards plain HTTP to the box: an
@@ -603,7 +657,7 @@ If the secret is missing when the `auth` section is applied, DeployEx logs a war
 - `readiness` - When a started application counts as ready, which is when the previous version stops. Applied on the next deployment. See [Application Readiness](#application-readiness)
 - `secrets` - Where the application's secrets are read from. Applied on the next deployment, an instance that already runs keeps the secrets it was started with. See [Secrets from 1Password](#secrets-from-1password)
 
-`liveness` and `oban` are not on this list yet: a change to them only takes effect after DeployEx itself restarts, it is not picked up by the runtime upgrade watcher. See [Application Liveness](#application-liveness) and [Application Oban](#application-oban).
+`liveness`, `oban` and `release_public_key` are not on this list yet: a change to them only takes effect after DeployEx itself restarts, it is not picked up by the runtime upgrade watcher. See [Application Liveness](#application-liveness), [Application Oban](#application-oban) and [Signing monitored-app releases](#signing-monitored-app-releases).
 
 #### Application Readiness
 

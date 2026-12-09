@@ -43,6 +43,8 @@ defmodule Foundation.YamlTest do
   @yaml_peers_error "#{@file_paths}/deployex-peers-error.yaml"
   @yaml_shutdown "#{@file_paths}/deployex-shutdown.yaml"
   @yaml_shutdown_error "#{@file_paths}/deployex-shutdown-error.yaml"
+  @yaml_release_public_key "#{@file_paths}/deployex-release-public-key.yaml"
+  @yaml_release_public_key_error "#{@file_paths}/deployex-release-public-key-error.yaml"
   @yaml_oban "#{@file_paths}/deployex-oban.yaml"
   @yaml_oban_error "#{@file_paths}/deployex-oban-error.yaml"
   @yaml_oban_prefix_error "#{@file_paths}/deployex-oban-prefix-error.yaml"
@@ -1004,6 +1006,34 @@ defmodule Foundation.YamlTest do
       ]) do
         assert_raise RuntimeError,
                      ~s(shutdown_timeout_ms "30s" not supported, expected milliseconds, 0 or more),
+                     fn -> Yaml.load() end
+      end
+    end
+  end
+
+  describe "release_public_key" do
+    test "decodes a base64 32-byte key, and is nil when absent" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_release_public_key end]}
+      ]) do
+        {:ok, config} = Yaml.load()
+
+        assert [%{release_public_key: key}, %{release_public_key: nil}] = config.applications
+        assert is_binary(key)
+        assert byte_size(key) == 32
+        assert key == Base.decode64!("N8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY=")
+      end
+    end
+
+    test "rejects a value that is not a base64-encoded 32-byte key" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_release_public_key_error end]}
+      ]) do
+        assert_raise RuntimeError,
+                     ~s(release_public_key "not-base64!!" not supported, expected a ) <>
+                       "base64-encoded 32-byte Ed25519 public key",
                      fn -> Yaml.load() end
       end
     end
