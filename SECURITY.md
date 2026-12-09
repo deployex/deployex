@@ -11,24 +11,70 @@ Before using a downloaded `checksum.txt` to verify a release tarball, it downloa
 Verification failure is a hard stop for `--install`, `--update` and the download path of `--hot-upgrade` - there is no flag to skip it.
 A `--hot-upgrade --release-path <path>` with a local tarball is unaffected: nothing is downloaded, so there is nothing to verify.
 
-The public key is published in three places, so it can be cross-checked independently of the installer script:
+### Where the public key comes from
 
-- Pinned in `devops/installer/deployex.sh` (`DEPLOYEX_RELEASE_PUBLIC_KEY`)
-- Committed at `devops/installer/release-signing-key.pub`
-- Uploaded as its own asset on every GitHub release
+A signature is worth what the key it is checked with is worth.
+A key downloaded from the same place as the files it verifies proves nothing: whoever can replace the files replaces the key with them.
 
-### Verifying a download by hand
+The key to trust is the one committed at `devops/installer/release-signing-key.pub`, on the `main` branch of the repository, which is protected and reviewed.
+Copy it once into your own infrastructure code, and verify with that copy from then on.
+The Terraform templates of the guides do this: they write it to `/home/root/deployex-release-key.pub` from the template you keep in your repository.
+
+Its fingerprint, to compare a copy with another one:
 
 ```bash
-curl -LO https://github.com/deployex/deployex/releases/download/<version>/checksum.txt
-curl -LO https://github.com/deployex/deployex/releases/download/<version>/checksum.txt.sig
-curl -LO https://github.com/deployex/deployex/releases/download/<version>/release-signing-key.pub
-
-openssl pkeyutl -verify -pubin -inkey release-signing-key.pub \
-  -rawin -in checksum.txt -sigfile checksum.txt.sig
+openssl pkey -pubin -in release-signing-key.pub -outform DER | sha256sum
 ```
 
-`Signature Verified Successfully` means `checksum.txt` - and therefore every hash it lists - came from the holder of the private key, not just from whoever controlled the release upload.
+The same key is pinned in `devops/installer/deployex.sh` (`DEPLOYEX_RELEASE_PUBLIC_KEY`), which is what an installer that is already on a host verifies with.
+It is also an asset of every GitHub release, for convenience only: do not verify a release with the key found in that release.
+
+### The first installer on a host
+
+`deployex.sh` runs as root, and it carries the key it verifies with.
+A script fetched with `wget` and run as it comes is whatever the release channel serves, with whatever key it carries.
+So the first installer is verified before it runs, with your copy of the key:
+
+```bash
+V=<version>
+BASE=https://github.com/deployex/deployex/releases/download/$V
+curl -LO $BASE/deployex.sh -LO $BASE/checksum.txt -LO $BASE/checksum.txt.sig
+
+# checksum.txt comes from the holder of the release key
+openssl pkeyutl -verify -pubin -inkey release-signing-key.pub \
+  -rawin -in checksum.txt -sigfile checksum.txt.sig
+
+# and the installer is the one checksum.txt lists
+grep ' deployex.sh$' checksum.txt | sha256sum -c -
+
+chmod +x deployex.sh && ./deployex.sh --install
+```
+
+`Signature Verified Successfully` means `checksum.txt`, and therefore every hash it lists, came from the holder of the private key, not just from whoever controlled the release upload.
+`deployex.sh: OK` means the script is the one that was signed.
+Both are needed, in that order.
+
+The Terraform templates of the guides run these steps in cloud-init before `--install`, and stop if either fails.
+
+### Every later installer
+
+An installer that was verified does not need the key from anywhere else to accept the next one:
+
+```bash
+./deployex.sh --self-update --set-version <version>
+```
+
+It downloads `deployex.sh`, `checksum.txt` and `checksum.txt.sig` of that version, verifies `checksum.txt` with the key it pins and the new script against the hash listed for it, and only then takes its place.
+Each installer is verified by the one before it, back to the first, which was verified by hand.
+
+Do not replace the script on a host with a plain `wget`: that drops the chain and trusts the release channel again.
+An installer from before `--self-update` existed is replaced once with the steps of the first installer above.
+
+### What this does not protect
+
+- A script that is piped into a shell, or run without the steps above. Nothing in the script can help there, it is the script that would be replaced.
+- An older release that is served in place of a newer one. Each release is signed, and nothing in the signed file says which version it is, so a valid old release still verifies.
+- A release built from a repository that was itself taken over. The signature says the release workflow produced the files, not that the code is good.
 
 ### Key custody and rotation
 
@@ -38,13 +84,14 @@ This is a single long-lived keypair for now; there is no automated rotation.
 To rotate it (e.g. after a suspected compromise):
 
 1. Generate a new pair: `openssl genpkey -algorithm Ed25519 -out release-signing-key.pem && openssl pkey -in release-signing-key.pem -pubout -out release-signing-key.pub`
-2. Replace the GitHub Actions secret `RELEASE_SIGNING_KEY` with the new private key.
-3. Commit the new `release-signing-key.pub` and update `DEPLOYEX_RELEASE_PUBLIC_KEY` in `devops/installer/deployex.sh` to match.
-4. Cut a release. Installs still running the old `deployex.sh` will keep validating against the old pinned key until they update to the one that carries the new key - plan the rotation around that.
+2. Commit the new `release-signing-key.pub`, and update every copy of it to match: `DEPLOYEX_RELEASE_PUBLIC_KEY` in `devops/installer/deployex.sh`, and the `/home/root/deployex-release-key.pub` entry of each `cloud-config.tpl` under `guides/docs`. A test fails while one of them differs.
+3. Replace the GitHub Actions secret `RELEASE_SIGNING_KEY` with the new private key, and cut a release. It and every release after it are signed with the new key.
+4. Replace the installer on every host by hand, with the steps of the first installer above and the new key. An installer verifies with the one key it pins, so the one on a host refuses every release signed with the new key, `--self-update` included: a rotation breaks the chain, and each host starts a new one. Plan the rotation around that.
 
 ### Scope
 
 This covers DeployEx's own release artifacts only: the release tarballs and the installer script.
+Verifying needs OpenSSL 3.0 or later, for `pkeyutl -rawin`. Ubuntu 24.04 has it.
 It does not cover:
 
 - The multi-arch Docker image `releases.yaml` pushes to `ghcr.io/deployex/deployex` (unsigned).

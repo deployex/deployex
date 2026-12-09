@@ -194,6 +194,213 @@ defmodule Deployer.Installer.DeployexShTest do
     end
   end
 
+  describe "self_update_installer" do
+    # wget is how the installer reads an https release: this one copies the file of that
+    # name from a directory, and fails when the release does not have it.
+    @release_wget ~S"""
+    #!/bin/bash
+    # wget --timeout=30 --tries=3 -O <dest> <url>
+    cp "${RELEASE_DIR}/$(basename "$5")" "$4" 2>/dev/null
+    """
+
+    @run_self_update ~S"""
+    for name in fetch_release_file verify_checksum_signature self_update_installer; do
+      eval "$(sed -n "/^${name}() {\$/,/^}\$/p" "${INSTALLER}")"
+    done
+    aws_region=""
+    self_update_installer "https://releases.example/1.0.2" "${SCRIPT}" 2>"${ERR}"
+    """
+
+    setup %{tmp_dir: tmp_dir} do
+      bin = Path.join(tmp_dir, "release-bin")
+      release = Path.join(tmp_dir, "release")
+      priv = Path.join(tmp_dir, "signing-key.pem")
+      pub = Path.join(tmp_dir, "signing-key.pub")
+      script = Path.join(tmp_dir, "deployex.sh")
+      File.mkdir_p!(bin)
+      File.mkdir_p!(release)
+
+      File.write!(Path.join(bin, "wget"), @release_wget)
+      File.chmod!(Path.join(bin, "wget"), 0o755)
+
+      {_, 0} = System.cmd("openssl", ["genpkey", "-algorithm", "Ed25519", "-out", priv])
+      {_, 0} = System.cmd("openssl", ["pkey", "-in", priv, "-pubout", "-out", pub])
+
+      File.write!(script, "#!/bin/bash\n# the installer on the host\n")
+      File.write!(Path.join(release, "deployex.sh"), "#!/bin/bash\n# the installer of 1.0.2\n")
+
+      context = %{
+        bin: bin,
+        release: release,
+        private_key: priv,
+        public_key: File.read!(pub),
+        script: script
+      }
+
+      sign_release(context)
+      context
+    end
+
+    test "replaces the script, executable, with the installer the release key signed", context do
+      assert {0, err} = self_update_installer(context)
+      assert err =~ "# Installer replaced, signature and checksum verified: #{context.script}"
+
+      assert File.read!(context.script) == "#!/bin/bash\n# the installer of 1.0.2\n"
+      assert Bitwise.band(File.stat!(context.script).mode, 0o777) == 0o755
+      refute File.exists?(context.script <> ".new")
+    end
+
+    test "keeps the script when the new installer was changed after it was signed", context do
+      File.write!(
+        Path.join(context.release, "deployex.sh"),
+        "#!/bin/bash\n# not the one signed\n"
+      )
+
+      assert {1, err} = self_update_installer(context)
+      assert err =~ "Error: Checksum verification failed for deployex.sh"
+      assert File.read!(context.script) == "#!/bin/bash\n# the installer on the host\n"
+    end
+
+    test "keeps the script when the installer and checksum.txt were replaced together", context do
+      # What a release channel that was taken over can do: a new script, and a
+      # checksum.txt that lists its hash. It cannot sign that checksum.txt.
+      File.write!(
+        Path.join(context.release, "deployex.sh"),
+        "#!/bin/bash\n# not the one signed\n"
+      )
+
+      write_checksum(context)
+
+      assert {1, err} = self_update_installer(context)
+      assert err =~ "Error: signature verification failed for"
+      assert File.read!(context.script) == "#!/bin/bash\n# the installer on the host\n"
+    end
+
+    test "keeps the script when the release was signed with another key",
+         %{tmp_dir: tmp_dir} = context do
+      other = Path.join(tmp_dir, "other-key.pem")
+      {_, 0} = System.cmd("openssl", ["genpkey", "-algorithm", "Ed25519", "-out", other])
+      sign_release(%{context | private_key: other})
+
+      assert {1, err} = self_update_installer(context)
+      assert err =~ "Error: signature verification failed for"
+      assert File.read!(context.script) == "#!/bin/bash\n# the installer on the host\n"
+    end
+
+    test "keeps the script when the signed checksum.txt does not list the installer", context do
+      # A name that ends like the installer is not the installer
+      File.write!(
+        Path.join(context.release, "checksum.txt"),
+        "deadbeef  deployex-ubuntu-24.04-otp-29.tar.gz\ndeadbeef  not-deployex.sh\n"
+      )
+
+      sign_checksum(context)
+
+      assert {1, err} = self_update_installer(context)
+      assert err =~ "Error: No checksum found for deployex.sh"
+      assert File.read!(context.script) == "#!/bin/bash\n# the installer on the host\n"
+    end
+
+    test "keeps the script when the release has no signature", context do
+      File.rm!(Path.join(context.release, "checksum.txt.sig"))
+
+      assert {1, err} = self_update_installer(context)
+
+      assert err =~
+               "Error while trying to download checksum.txt.sig from: https://releases.example/1.0.2"
+
+      assert File.read!(context.script) == "#!/bin/bash\n# the installer on the host\n"
+    end
+
+    defp sign_release(context) do
+      write_checksum(context)
+      sign_checksum(context)
+    end
+
+    defp write_checksum(context) do
+      {line, 0} = System.cmd("sha256sum", ["deployex.sh"], cd: context.release)
+
+      File.write!(
+        Path.join(context.release, "checksum.txt"),
+        "deadbeef  deployex-ubuntu-24.04-otp-29.tar.gz\n" <> line
+      )
+    end
+
+    defp sign_checksum(context) do
+      {_, 0} =
+        System.cmd(
+          "openssl",
+          ~w(pkeyutl -sign -rawin -inkey #{context.private_key} -in checksum.txt -out checksum.txt.sig),
+          cd: context.release
+        )
+    end
+
+    defp self_update_installer(context) do
+      err = Path.join(context.tmp_dir, "stderr")
+
+      env = [
+        {"PATH", context.bin <> ":" <> System.get_env("PATH")},
+        {"INSTALLER", @installer},
+        {"RELEASE_DIR", context.release},
+        {"SCRIPT", context.script},
+        {"DEPLOYEX_RELEASE_PUBLIC_KEY", context.public_key},
+        {"ERR", err}
+      ]
+
+      {_output, status} = System.cmd("bash", ["-c", @run_self_update], env: env)
+      {status, File.read!(err)}
+    end
+  end
+
+  describe "the release key" do
+    @repository Path.expand("../../../..", __DIR__)
+    @key_file Path.join(@repository, "devops/installer/release-signing-key.pub")
+
+    # The key is written where each thing that verifies with it can read it with nothing
+    # else at hand: in the installer, and in the cloud-init template of each guide. A copy
+    # that is left behind by a rotation verifies nothing, and says so only on a host.
+    test "is the same in the installer and in every cloud-init template" do
+      key = @key_file |> File.read!() |> String.split("\n", trim: true)
+      assert ["-----BEGIN PUBLIC KEY-----", body, "-----END PUBLIC KEY-----"] = key
+
+      templates =
+        Path.wildcard(
+          Path.join(@repository, "guides/docs/*/terraform/modules/*/cloud-config.tpl")
+        )
+
+      assert length(templates) == 5
+
+      for file <- [@installer | templates] do
+        bodies =
+          ~r/-----BEGIN PUBLIC KEY-----\s+(\S+)\s+-----END PUBLIC KEY-----/
+          |> Regex.scan(File.read!(file), capture: :all_but_first)
+          |> List.flatten()
+
+        assert bodies == [body],
+               "the release key in #{Path.relative_to(file, @repository)} is not the one of #{Path.relative_to(@key_file, @repository)}"
+      end
+    end
+
+    test "every cloud-init template verifies the installer before it runs it" do
+      for file <-
+            Path.wildcard(
+              Path.join(@repository, "guides/docs/*/terraform/modules/*/cloud-config.tpl")
+            ) do
+        template = File.read!(file)
+
+        [before_install, _after] =
+          String.split(template, "/home/root/deployex.sh --install", parts: 2)
+
+        assert before_install =~
+                 "openssl pkeyutl -verify -pubin -inkey deployex-release-key.pub -rawin -in checksum.txt -sigfile checksum.txt.sig",
+               "#{Path.relative_to(file, @repository)} does not verify checksum.txt"
+
+        assert before_install =~ "grep ' deployex.sh$' checksum.txt | sha256sum -c -",
+               "#{Path.relative_to(file, @repository)} does not check the installer"
+      end
+    end
+  end
+
   describe "check_onepassword_env" do
     # yq and systemctl are stand-ins: yq answers the two queries the check makes, systemctl
     # prints what `systemctl show` would for the Environment and EnvironmentFiles properties

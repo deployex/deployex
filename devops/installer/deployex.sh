@@ -26,6 +26,7 @@ usage() {
     echo "  $0 --uninstall [config_file]"
     echo "  $0 --hot-upgrade [config_file] [--set-version <version>] [--dist <base_url>]"
     echo "  $0 --hot-upgrade --release-path <path> [config_file]"
+    echo "  $0 --self-update [config_file] [--set-version <version>] [--dist <base_url>]"
     echo "  $0 --help"
     echo
     echo "Options:"
@@ -41,8 +42,12 @@ usage() {
     echo "                                  (default config: ${DEFAULT_CONFIG_FILE})"
     echo "  --release-path <path>     Hot upgrade from a local release tarball instead of"
     echo "                            downloading (use with --hot-upgrade)"
+    echo "  --self-update [config_file]     Replace this script with the one of the release"
+    echo "                                  (version from the config or --set-version), once"
+    echo "                                  its signature and its checksum are verified"
+    echo "                                  (default config: ${DEFAULT_CONFIG_FILE})"
     echo "  --set-version <version>   Override the version read from the config file"
-    echo "                            (used with --hot-upgrade download mode)"
+    echo "                            (used with --hot-upgrade download mode and --self-update)"
     echo "  --dist <base_url>         Base URL for downloading releases, https:// or"
     echo "                            s3://<bucket>/<prefix> (read with the AWS CLI)"
     echo "                            (default: ${DEFAULT_DIST_URL})"
@@ -75,6 +80,9 @@ usage() {
     echo
     echo "  Hot upgrade from a local release file:"
     echo "    RELEASE_COOKIE=my_secret_cookie $0 --hot-upgrade --release-path /tmp/deployex-0.9.1.tar.gz"
+    echo
+    echo "  Replace this script with the one of a version, verified with the key it pins:"
+    echo "    $0 --self-update --set-version 1.0.2"
     echo
     exit 1
 }
@@ -355,6 +363,54 @@ download_and_verify_release() {
 
 # Remove the release work directory when the script exits, on success or failure.
 # The path is expanded now, so the trap does not depend on a local variable.
+# Replace this script with the installer of another release.
+#
+# A script fetched with wget is whatever the release channel serves, and it carries the
+# key it verifies with, so a channel that can replace the assets replaces both. The
+# installer that is running was trusted already: it verifies checksum.txt with the key it
+# pins, then the new script against the hash checksum.txt lists for it, and only then
+# takes its place. The first installer on a host is verified by hand, see SECURITY.md,
+# and every later one by the one before it.
+self_update_installer() {
+  local BASE_RELEASE=$1 SCRIPT_PATH=$2
+  local CHECKSUM_FILE="checksum.txt" INSTALLER="deployex.sh"
+  local WORK_DIR FILE EXPECTED_CHECKSUM ACTUAL_CHECKSUM
+
+    WORK_DIR=$(mktemp -d /tmp/deployex-installer.XXXXXX) || exit 1
+    trap "rm -rf '${WORK_DIR}'" EXIT
+    echo "# Download the installer from Distribution URL: ${BASE_RELEASE}" >&2
+    for FILE in "${CHECKSUM_FILE}" "${CHECKSUM_FILE}.sig" "${INSTALLER}"; do
+      if ! fetch_release_file "${BASE_RELEASE}/${FILE}" "${WORK_DIR}/${FILE}"; then
+        echo "Error while trying to download ${FILE} from: ${BASE_RELEASE}" >&2
+        exit 1
+      fi
+    done
+
+    verify_checksum_signature "${WORK_DIR}/${CHECKSUM_FILE}" "${WORK_DIR}/${CHECKSUM_FILE}.sig"
+
+    # The line of the installer, by its whole name: "deployex.sh" is also the end of
+    # other names a mirror could add.
+    EXPECTED_CHECKSUM=$(awk -v name="${INSTALLER}" '$2 == name || $2 == "*" name {print $1}' "${WORK_DIR}/${CHECKSUM_FILE}")
+    if [ -z "${EXPECTED_CHECKSUM}" ]; then
+      echo "Error: No checksum found for ${INSTALLER}" >&2
+      exit 1
+    fi
+    ACTUAL_CHECKSUM=$(sha256sum "${WORK_DIR}/${INSTALLER}" | awk '{print $1}')
+    if [ "${EXPECTED_CHECKSUM}" != "${ACTUAL_CHECKSUM}" ]; then
+      echo "Error: Checksum verification failed for ${INSTALLER}" >&2
+      exit 1
+    fi
+
+    # Written next to the script and moved over it. The move is atomic, and bash goes on
+    # reading the file it opened, so the script that is running is not cut in half.
+    if ! install -m 755 "${WORK_DIR}/${INSTALLER}" "${SCRIPT_PATH}.new" ||
+       ! mv -f "${SCRIPT_PATH}.new" "${SCRIPT_PATH}"; then
+      echo "Error: cannot replace ${SCRIPT_PATH}" >&2
+      exit 1
+    fi
+    echo "# Installer replaced, signature and checksum verified: ${SCRIPT_PATH}" >&2
+}
+
 cleanup_release_dir() {
   local RELEASE_PATH=$1
   trap "rm -rf '$(dirname "${RELEASE_PATH}")'" EXIT
@@ -556,6 +612,17 @@ while [[ $# -gt 0 ]]; do
                 config_file=${DEFAULT_CONFIG_FILE}
             fi
             ;;
+        --self-update)
+            operation=self-update
+            shift
+            # Check if next argument exists and is not another flag
+            if [[ $# -gt 0 && ! "$1" =~ ^-- ]]; then
+                config_file="$1"
+                shift
+            else
+                config_file=${DEFAULT_CONFIG_FILE}
+            fi
+            ;;
         --release-path)
             if [[ -z "$2" || "$2" =~ ^-- ]]; then
                 echo "Error: --release-path requires a path argument"
@@ -664,7 +731,7 @@ if [[ "${base_release}" == s3://* && $operation != uninstall && -z $release_path
     echo "Error: ${base_release} is an S3 location, install the AWS CLI (aws) to read it"
     exit 1
 fi
-if [[ $operation != uninstall && -z $release_path ]] && ! release_file_name "${os_target}" "${otp_version}" >/dev/null; then
+if [[ $operation != uninstall && $operation != self-update && -z $release_path ]] && ! release_file_name "${os_target}" "${otp_version}" >/dev/null; then
     exit 1
 fi
 
@@ -713,6 +780,12 @@ elif [ $operation == hot-upgrade ]; then
         fi
         download_and_hot_upgrade_deployex $os_target $otp_version $base_release
     fi
+elif [ $operation == self-update ]; then
+    if [[ -z $version || $version == "null" ]]; then
+        echo "Error: no version in the config file, set it or pass --set-version"
+        usage
+    fi
+    self_update_installer "$base_release" "$(readlink -f "$0")"
 else
     usage
 fi
