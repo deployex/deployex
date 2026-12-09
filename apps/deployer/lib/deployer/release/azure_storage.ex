@@ -59,9 +59,30 @@ defmodule Deployer.Release.AzureStorage do
     end
   end
 
+  @impl true
+  def download_current_json(app_name), do: read_sibling(app_name, "current.json")
+
+  @impl true
+  def download_current_json_signature(app_name),
+    do: read_sibling(app_name, "current.json.sig")
+
   ### ==========================================================================
   ### Private functions
   ### ==========================================================================
+  defp read_sibling(app_name, file_name) do
+    path = "versions/#{app_name}/#{env()}/#{file_name}"
+
+    case get(path) do
+      {:ok, %Finch.Response{body: body}} ->
+        body
+
+      reason ->
+        Logger.error("Error downloading #{file_name} for #{app_name}, reason: #{inspect(reason)}")
+
+        nil
+    end
+  end
+
   defp env, do: Application.get_env(:foundation, :env)
 
   # The blob path is also the CanonicalizedResource below, so both must stay in sync

@@ -202,6 +202,8 @@ defmodule Deployer.Status.Application do
     params = %Catalog.Version{
       version: release.version,
       hash: release.hash,
+      checksum: Map.get(release, :checksum),
+      signed_at: Map.get(release, :signed_at),
       pre_commands: release.pre_commands,
       # A release map built by a version without the field
       hot_upgrade_config_change: Map.get(release, :hot_upgrade_config_change),

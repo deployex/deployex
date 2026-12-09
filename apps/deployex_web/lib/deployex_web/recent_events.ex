@@ -106,6 +106,9 @@ defmodule DeployexWeb.RecentEvents do
   defp describe("pre_command_failed", p),
     do: {:error, "#{p[:sname]} pre_command failed", to_string(p[:command])}
 
+  defp describe("release_verification_failed", p),
+    do: {:error, "#{p[:name]} release refused", to_string(p[:message])}
+
   defp describe("crash_restart", p),
     do: {:warning, "#{p[:sname]} crash restart", restarts(p[:crash_restart_count])}
 

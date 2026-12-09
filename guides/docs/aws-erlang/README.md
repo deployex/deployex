@@ -127,11 +127,12 @@ ca.crt  myappname.crt myappname.key deployex.crt  deployex.key
 If you are updating DeployEx, you may need to update the `deployex.sh` script. This step is not necessary during the initial installation, as the script is already installed by default. To update the script, use the following commands:
 
 ```bash
-version=0.3.0
-rm deployex.sh
-wget https://github.com/deployex/deployex/releases/download/${version}/deployex.sh -P /home/root
-chmod a+x deployex.sh
+./deployex.sh --self-update --set-version 1.0.2
 ```
+
+The script on the host verifies the new one before it takes its place: `checksum.txt` with the release key it pins, then the new script against the hash `checksum.txt` lists for it.
+Do not replace it with a plain `wget`, a script fetched that way is whatever the release channel serves.
+A script from before `--self-update` existed is replaced once by hand, as [SECURITY.md](https://github.com/deployex/deployex/blob/main/SECURITY.md#the-first-installer-on-a-host) says.
 
 Run the script to install (or update) deployex:
 
@@ -188,6 +189,8 @@ The release version file __MUST__ be formatted in JSON and include the following
 ```
 
 The JSON file __MUST__ be stored at the following path: `/versions/{monitored_app}/{env}/current.json`
+
+Whoever can write to that path decides what runs on the hosts. Set `release_public_key` for the application, and have the pipeline sign `current.json`, with the [`deployex/sign-release`](https://github.com/deployex/sign-release) action for instance: a signed file also carries `app`, `env`, `checksum` and `signed_at`, and is published with `current.json.sig` next to it. See [Signing monitored-app releases](../yaml/README.md#signing-monitored-app-releases).
 
 ### Release package
 

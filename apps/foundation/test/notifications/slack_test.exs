@@ -224,6 +224,18 @@ defmodule Foundation.Notifications.SlackTest do
 
         payload = %{
           node: :n@h,
+          name: "myapp",
+          reason: :signature_invalid,
+          message: "current.json was not signed with a release_public_key of this application"
+        }
+
+        assert :ok = Slack.notify("release_verification_failed", payload, @config)
+        assert_receive {:text, text}
+        assert text =~ "*release_verification_failed* — `myapp` on `n@h`"
+        assert text =~ "The release was refused: current.json was not signed with"
+
+        payload = %{
+          node: :n@h,
           sname: "s-1",
           name: "myapp",
           version: "1.1.0",

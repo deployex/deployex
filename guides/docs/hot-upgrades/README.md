@@ -443,9 +443,12 @@ dashboard, in the bell and on the Hot Upgrade page, or in the DeployEx logs. The
 cookie to that call automatically, so you do not need to set `RELEASE_COOKIE` for the worker.
 
 On an instance provisioned before this feature, the on-disk `/home/root/deployex.sh` predates the `--set-version` flag the worker
-passes, and cloud-init does not refresh it on a version bump. Refresh it once before enabling self-upgrade:
-`wget -O /home/root/deployex.sh <dist_base_url>/<version>/deployex.sh && chmod +x /home/root/deployex.sh`. If the script is
-outdated the worker reports it and does not attempt the upgrade, rather than latching a cryptic failure.
+passes, and cloud-init does not refresh it on a version bump. Refresh it once before enabling self-upgrade, with
+`/home/root/deployex.sh --self-update --set-version <version>`, which verifies the new script with the release key the
+one on the host pins. A script from before `--self-update` existed is replaced once by hand, verified as
+[SECURITY.md](https://github.com/deployex/deployex/blob/main/SECURITY.md#the-first-installer-on-a-host) says, not with a
+plain `wget`. If the script is outdated the worker reports it and does not attempt the upgrade, rather than latching a
+cryptic failure.
 
 On an existing stack, the first `terraform apply` after you update to these guide modules replaces the instance once. The modules
 now pass the cloud-init config as `user_data_base64` instead of `user_data`, and the config no longer holds the version, so the plan
@@ -557,6 +560,7 @@ DeployEx sends `deployment_rollback` when that deployment starts.
 That deployment is not ghosted when it fails its own rollback window, also after a DeployEx restart, so the instance tries it again.
 Each failed try sends `deployment_complete` with status `:error`.
 After a ghost, point `current.json` to a good version.
+For an application with a `release_public_key`, sign that version again: the `current.json` and the signature of a previous release, put back as they were, are a replay, and are refused. See [Signing monitored-app releases](../yaml/README.md#signing-monitored-app-releases).
 The `version_ghosted` notification tells the pipeline that writes `current.json` when to do it.
 The `pre_command_failed` notification reports a failing pre-command before that.
 Retries report each failing pre-command once, until the pre-commands pass.

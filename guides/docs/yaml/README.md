@@ -107,6 +107,7 @@ notifications:
       - "config_changed"                                 # Upgradable config change detected in YAML
       - "config_change_applied"                          # Pending config changes successfully applied
       - "pre_command_failed"                             # A pre-command failed. Retries report each command once
+      - "release_verification_failed"                    # The release of an application with a release_public_key was refused
       - "version_ghosted"                                # A version was ghosted, this host does not deploy it again
       - "pipeline_not_started"                           # A Broadway pipeline is down after a hot upgrade that succeeded
       - "deployment_rollback"                            # An instance starts to go back from a version ghosted here
@@ -299,6 +300,14 @@ applications:
     secrets:
       adapter: "1password-connect"     # 1password-connect, 1password-cli or directory
       path: "vaults/production/items/myphoenixapp"
+
+    # Release signing (optional, disabled by default). The Ed25519 public key of the pipeline
+    # that releases this application: the 32 bytes of the key in base64, or the PEM that
+    # openssl writes. A list of keys accepts a release signed with any of them, for the time
+    # of a rotation. When set, DeployEx verifies current.json.sig before it trusts anything
+    # in current.json, and the tarball against the checksum signed there. A release that does
+    # not verify is refused - see "Signing monitored-app releases". Absent, nothing is checked.
+    release_public_key: "N8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY="
 
     # Oban (optional). Shows the background jobs of the application in the Oban page of the
     # dashboard, read from its database. See "Application Oban" and the Oban guide
@@ -536,6 +545,140 @@ Three things to know about a provider on a hot upgrade:
 
 Both can be used by the same application: the provider runs after the environment is set, so it can read from it.
 
+## Signing monitored-app releases
+
+DeployEx deploys whatever `current.json` and release tarball its storage (S3, GCS, Azure Storage, a local path) hands it.
+By default nothing is checked, so whoever can write to that storage decides what runs: a leaked storage credential or a compromised step of a pipeline is enough.
+
+Setting `release_public_key` on an application (see [Configuration Structure](#configuration-structure)) makes DeployEx accept only the releases signed by the holder of the matching private key, for that application only.
+Every other application is unaffected.
+
+DeployEx does not build or sign releases, the pipeline of the application does.
+The [`deployex/sign-release`](https://github.com/deployex/sign-release) action writes and signs `current.json` in one step, and [`deployex/myphoenixapp`](https://github.com/deployex/myphoenixapp) uses it.
+The rest of this section is what it does, to do the same by hand or in another CI.
+
+### What is signed
+
+The pipeline publishes two files at `versions/<app>/<env>/`:
+
+- `current.json`, with the fields below.
+- `current.json.sig`, the Ed25519 signature of the exact bytes of `current.json`: the 64 bytes that `openssl` writes, or their base64, which is what `cosign sign-blob` and most tools write.
+
+```json
+{
+  "app": "myphoenixapp",
+  "env": "prod",
+  "version": "1.2.3",
+  "checksum": "9f2c4e0a...",
+  "signed_at": 1796000000,
+  "pre_commands": ["eval MyApp.Release.migrate"],
+  "hot_upgrade_config_change": true
+}
+```
+
+| Field | Required with a key | What DeployEx checks |
+|---|---|---|
+| `app` | yes | It is the `name` of the application in `deployex.yaml`. A file signed for another application is refused, even with the same key. |
+| `env` | yes | It is the `account_name` of `deployex.yaml`, the `<env>` of the path. A file signed for staging is refused in production, even with the same key. |
+| `version` | yes | As without a key: the version to run. |
+| `checksum` | yes | The sha256 of `dist/<app>/<app>-<version>.tar.gz`, in hexadecimal. The tarball is downloaded and compared with it before it is unpacked. |
+| `signed_at` | yes | The time the file was signed, in seconds since 1970. A file signed before the release this host deployed last is a replay, and is refused. |
+| `pre_commands`, `hot_upgrade_config_change`, `hash` | no | As without a key. They are covered by the signature like the rest of the file. |
+
+One signature covers everything: it authenticates what the file says, and `checksum` authenticates the tarball.
+The signature alone says who wrote a file, not where it belongs or when: `app`, `env` and `signed_at` are what stops a valid file from being used somewhere else, or again later.
+
+### What happens to a release that does not verify
+
+It is refused: the application goes on with the version it runs, and nothing of the refused `current.json` is used, its `pre_commands` included.
+DeployEx reads the file again at each check, so the release is deployed as soon as it verifies.
+
+A refusal is logged and sent as the `release_verification_failed` notification, with its `reason`, once it was refused for the same reason at two checks in a row, and again when the reason changes, not at each check.
+One check alone is not reported: `current.json` and its signature are two uploads, and a check that falls between them reads a file and a signature that do not belong together.
+
+| `reason` | Meaning |
+|---|---|
+| `current_json_not_found` | `current.json` could not be read. |
+| `signature_not_found` | `current.json.sig` could not be read: the release is not signed. |
+| `signature_malformed` | `current.json.sig` is not 64 bytes, nor the base64 of 64 bytes. |
+| `signature_invalid` | The file was not signed with a `release_public_key` of this application, or was changed after it was signed. |
+| `current_json_invalid` | The signed file is not a JSON object. |
+| `app_mismatch` | `app` is missing, or names another application. |
+| `env_mismatch` | `env` is missing, or names another environment. |
+| `checksum_missing` | `checksum` is missing, or is not a sha256 in hexadecimal. |
+| `signed_at_missing` | `signed_at` is missing, or is not a number of seconds. |
+| `replayed` | The file was signed before the release this host deployed last. |
+| `manual_version_not_verified` | The version pinned in manual mode was deployed before the application had a key. |
+
+A tarball that does not match the signed `checksum` fails that deployment, like any other download that fails.
+
+Three things to know:
+
+- **Going back to a version means signing it again.** Putting back the `current.json` and the signature of a previous release is what a replay is. The pipeline publishes the previous version with a new `signed_at`, which `sign-release` does when it runs again for that version.
+- **Releases are signed in the order they are published.** Two pipelines that finish out of order leave the older signature as the last one written, and the hosts that already deployed the newer one refuse it. Serialize the release job, as with a `concurrency` group in GitHub Actions.
+- **Manual mode deploys what was verified.** A version pinned from the dashboard is one this host deployed, and it kept the checksum that was signed then: the tarball is downloaded again and compared with it. A version deployed before the key was set has no checksum, and is refused with `manual_version_not_verified`.
+
+### Generating the keypair
+
+```bash
+openssl genpkey -algorithm Ed25519 -out release-signing-key.pem
+openssl pkey -in release-signing-key.pem -pubout -out release-signing-key.pub
+```
+
+`release-signing-key.pub` is what goes in `release_public_key`, as it is:
+
+```yaml
+    release_public_key: |
+      -----BEGIN PUBLIC KEY-----
+      MCowBQYDK2VwAyEAN8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY=
+      -----END PUBLIC KEY-----
+```
+
+or on one line, the 32 bytes of the key in base64:
+
+```bash
+openssl pkey -in release-signing-key.pem -pubout -outform DER | tail -c 32 | base64
+```
+
+Keep `release-signing-key.pem` out of the repository and out of the logs of the pipeline: store it as a secret of the CI, or in a secrets manager.
+Use one key for each environment. `env` already stops a file signed for staging from being deployed in production, and a key of its own means that a staging key that leaks signs nothing for production.
+
+### Signing a release, as a build step
+
+```bash
+# $APP is the name of the application in deployex.yaml, $ENV its account_name,
+# $VERSION the version of this release and $TARBALL its tarball, uploaded to dist/<app>/
+CHECKSUM=$(sha256sum "$TARBALL" | awk '{print $1}')
+jq -n --arg app "$APP" --arg env "$ENV" --arg version "$VERSION" \
+  --arg checksum "$CHECKSUM" --argjson signed_at "$(date -u +%s)" \
+  '{app: $app, env: $env, version: $version, checksum: $checksum, signed_at: $signed_at}' > current.json
+
+openssl pkeyutl -sign -rawin -inkey release-signing-key.pem \
+  -in current.json -out current.json.sig
+
+# Upload the tarball to dist/<app>/ first, then current.json and current.json.sig
+# to versions/<app>/<env>/.
+```
+
+Any `pre_commands` or `hot_upgrade_config_change` the release needs go into the same `jq` call.
+Upload the tarball before the two files: once they verify, a host downloads it at its next check.
+
+### Rotating the key
+
+`release_public_key` takes a list, and a release signed with any key of the list is accepted:
+
+```yaml
+    release_public_key:
+      - "N8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY=" # the key in use
+      - "q6mCPDIAwfYDYPSLWdLKA3bJYzJmHXMm4MdvX9nA4Zo=" # the next one
+```
+
+1. Add the new public key to the list, and restart DeployEx: this field is not picked up by the runtime upgrade watcher, see [Runtime Configuration Upgrades](#runtime-configuration-upgrades).
+2. Change the private key the pipeline signs with.
+3. Once a release signed with the new key is deployed, remove the old key from the list, and restart DeployEx.
+
+After a key leaked, skip the overlap: replace the key in the list, restart DeployEx, then sign with the new one. Releases signed with the old key are refused from the restart on.
+
 ## Running behind a TLS-terminating proxy
 
 DeployEx can run behind anything that terminates TLS and forwards plain HTTP to the box: an
@@ -603,7 +746,7 @@ If the secret is missing when the `auth` section is applied, DeployEx logs a war
 - `readiness` - When a started application counts as ready, which is when the previous version stops. Applied on the next deployment. See [Application Readiness](#application-readiness)
 - `secrets` - Where the application's secrets are read from. Applied on the next deployment, an instance that already runs keeps the secrets it was started with. See [Secrets from 1Password](#secrets-from-1password)
 
-`liveness` and `oban` are not on this list yet: a change to them only takes effect after DeployEx itself restarts, it is not picked up by the runtime upgrade watcher. See [Application Liveness](#application-liveness) and [Application Oban](#application-oban).
+`liveness`, `oban` and `release_public_key` are not on this list yet: a change to them only takes effect after DeployEx itself restarts, it is not picked up by the runtime upgrade watcher. See [Application Liveness](#application-liveness), [Application Oban](#application-oban) and [Signing monitored-app releases](#signing-monitored-app-releases).
 
 #### Application Readiness
 
@@ -692,7 +835,7 @@ These fields require a **full DeployEx restart**:
 - `otp_tls_certificates` - TLS certificate path
 - `os_target` - Target operating system
 - `enable_release_check` - GitHub check for a newer DeployEx release
-- `log_format` - The format of the logs DeployEx writes to its output. `text` is the default. `json`, `datadog`, `gcp` and `elastic` write one JSON object a line, in the shape of the [LoggerJSON](https://hexdocs.pm/logger_json) formatter of that name, each with `service: "deployex"`, which is `service.name` with `elastic`. For DeployEx in a container, where a collector reads the output: with `monitored_app_log_stdout` the lines of the applications are in the same output, and their `service` tells them apart. The few lines the VM logs while it boots, before the YAML is read, stay text. A value that is not one of these stops DeployEx when it starts, and is logged as an error when the file is changed while it runs
+- `log_format` - The format of the logs DeployEx writes to its output. `text` is the default. `json`, `datadog`, `gcp` and `elastic` write one JSON object a line, in the shape of the [LoggerJSON](https://hexdocs.pm/logger_json) formatter of that name, each with `service: "deployex"`, which is `service.name` with `elastic`. This only shapes DeployEx's own lines: with `monitored_app_log_stdout`, the lines of the applications land in the same output exactly as the application wrote them, with no `service` field or any structure of their own, whatever `log_format` is set to. A collector reading the combined stream has a `service` field to split on for DeployEx's lines, not for the applications'. The few lines the VM logs while it boots, before the YAML is read, stay text. A value that is not one of these stops DeployEx when it starts, and is logged as an error when the file is changed while it runs
 - `config_auto_apply` - DeployEx reads this file again every thirty seconds. A change of a value that can change while it runs is then pending, and is applied from the dashboard, by default. With `true` it is applied as soon as it is seen, by every DeployEx that reads the file, which is what a file that is reviewed before it gets there needs: a Kubernetes ConfigMap kept in a repository, for instance, where each pod has its own DeployEx and no one opens each dashboard. The value is the one of the file that was just read, so it can be turned on and off with the same change. A file that does not parse is not applied either way, and the next read tries again
 - `peers_dns_query` - A DNS name that resolves to the address of every DeployEx, the headless Service of a Kubernetes StatefulSet for instance. Each DeployEx resolves it every five seconds and connects to the others, and the applications they run are then connected to each other too, with nothing in them for it. Not set, a DeployEx does not look for others. DeployEx names its nodes with short names, so the short host name of each one has to resolve from the others: on Kubernetes, a StatefulSet with a headless Service, and that Service in the DNS search list of the pods (`dnsConfig.searches`). Where it does not, the pods of a Deployment for instance, start DeployEx with the environment variable `DEPLOYEX_NODE_HOST` set to the address of its host, on Kubernetes `status.podIP` through the downward API. DeployEx and the applications it runs then have long names, `deployex@10.244.0.14`, and a peer is reached at its address. It is an environment variable and not a key of this file because the node is named before the file is read, and its value is not the same on every host. An Elixir application needs nothing for it. An Erlang release has to name its node with `-name ${RELEASE_NODE}` in its `vm.args`
 

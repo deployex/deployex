@@ -252,6 +252,10 @@ version that gets ghosted was never serving anything to begin with. When the ver
 previous version back to `current.json` - not to protect the application, which was never at risk, but so a new or restarted
 host does not spend its own `deploy_rollback_timeout_ms` discovering the same bad version all over again.
 
+For an application with a `release_public_key`, the pipeline signs the previous version again, it does not put the old
+`current.json` and its signature back: those are a replay, and are refused. See
+[Signing monitored-app releases](../yaml/README.md#signing-monitored-app-releases).
+
 [`rollout-guard`](https://github.com/deployex/rollout-guard) is this as a GitHub Action: it polls every host, fails fast on a ghosted
 version, an unauthorized token, or an app not monitored on a host, and otherwise keeps waiting up to a timeout, rather than on a
 single check against a single host.

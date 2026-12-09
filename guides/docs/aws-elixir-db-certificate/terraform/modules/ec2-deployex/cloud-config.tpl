@@ -34,6 +34,16 @@ write_files:
       aws secretsmanager get-secret-value --secret-id ${environment}/${app_name}/deployex/otp-tls-crt | jq -r .SecretString > /usr/local/share/ca-certificates/deployex.crt
       aws secretsmanager get-secret-value --secret-id ${environment}/${app_name}/deployex/otp-tls-crt | jq -r .SecretString > /usr/local/share/ca-certificates/${app_name}.crt
       echo "[OK]"
+  # The key DeployEx signs its releases with, kept here, in your own infrastructure code,
+  # so that a release channel that was tampered with cannot bring its own. Copied from
+  # devops/installer/release-signing-key.pub of the DeployEx repository, see SECURITY.md.
+  - path: /home/root/deployex-release-key.pub
+    owner: root:root
+    permissions: "0644"
+    content: |
+      -----BEGIN PUBLIC KEY-----
+      MCowBQYDK2VwAyEAB2P85Y9YwypkcxlUVEsSTu87wE3FVg3yeh8jyxkVjwg=
+      -----END PUBLIC KEY-----
   - path: /home/root/deployex.yaml
     owner: root:root
     permissions: "0644"
@@ -201,9 +211,20 @@ runcmd:
   # Install OTP certificates from AWS Secrets Manager
   - /home/root/install-otp-certificates.sh
   # Download and install Deployex
-  - wget https://github.com/deployex/deployex/releases/download/${deployex_version}/deployex.sh -P /home/root
-  - chmod a+x /home/root/deployex.sh
-  - /home/root/deployex.sh --install /home/root/deployex.yaml
+  # The installer runs as root, so it is checked before it runs: checksum.txt against
+  # the release key pinned above, then the installer against the hash checksum.txt lists.
+  # runcmd is one script, so exit 1 stops it here with the reason in cloud-init-output.log.
+  - |
+    cd /home/root
+    for DX_FILE in deployex.sh checksum.txt checksum.txt.sig; do
+      wget -O "$DX_FILE" "https://github.com/deployex/deployex/releases/download/${deployex_version}/$DX_FILE" ||
+        { echo "cannot download $DX_FILE ${deployex_version}, DeployEx not installed" >&2; exit 1; }
+    done
+    openssl pkeyutl -verify -pubin -inkey deployex-release-key.pub -rawin -in checksum.txt -sigfile checksum.txt.sig &&
+      grep ' deployex.sh$' checksum.txt | sha256sum -c - ||
+      { echo "deployex.sh ${deployex_version} is not the one the release key signed, DeployEx not installed" >&2; exit 1; }
+    chmod a+x /home/root/deployex.sh
+    /home/root/deployex.sh --install /home/root/deployex.yaml
   # Install and configure CloudWatch agent
   - wget https://s3.amazonaws.com/amazoncloudwatch-agent/ubuntu/${debian_arch}/latest/amazon-cloudwatch-agent.deb
   - dpkg -i -E ./amazon-cloudwatch-agent.deb
