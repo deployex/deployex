@@ -27,6 +27,9 @@ erl_crash.dump
 *.key
 *.p8
 *.pub
+# ... except the pinned release-signing public key, which is meant to be published
+# (devops/installer/deployex.sh carries the same key baked in, for self-containment)
+!/devops/installer/release-signing-key.pub
 
 # Ignore .env files
 *.env

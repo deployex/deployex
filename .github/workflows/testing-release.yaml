@@ -103,12 +103,23 @@ jobs:
       - name: Create checksums file
         run: cat *.sha256 > checksum.txt
 
+      # Signing checksum.txt once covers every tarball and deployex.sh in one signature,
+      # matching releases.yaml. Keep the private key scoped to this one job.
+      - name: Sign checksums
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          key=$(mktemp)
+          trap 'shred -u "$key" 2>/dev/null || rm -f "$key"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in checksum.txt -out checksum.txt.sig
+
       - name: Upload artefacts to S3
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: sa-east-1
         run: |
-          for file in deployex-*.tar.gz deployex.sh checksum.txt; do
+          for file in deployex-*.tar.gz deployex.sh checksum.txt checksum.txt.sig; do
             aws s3 cp "$file" "s3://${{ secrets.CLOUD_TEST_STORAGE }}"
           done

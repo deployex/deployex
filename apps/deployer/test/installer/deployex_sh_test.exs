@@ -107,6 +107,93 @@ defmodule Deployer.Installer.DeployexShTest do
     end
   end
 
+  describe "verify_checksum_signature" do
+    @run_verify ~S"""
+    eval "$(sed -n '/^verify_checksum_signature() {$/,/^}$/p' "${INSTALLER}")"
+    verify_checksum_signature "${CHECKSUM_FILE}" "${SIG_FILE}" 2>"${ERR}"
+    """
+
+    setup %{tmp_dir: tmp_dir} do
+      priv = Path.join(tmp_dir, "signing-key.pem")
+      pub = Path.join(tmp_dir, "signing-key.pub")
+      checksum_file = Path.join(tmp_dir, "checksum.txt")
+      sig_file = Path.join(tmp_dir, "checksum.txt.sig")
+
+      {_, 0} = System.cmd("openssl", ["genpkey", "-algorithm", "Ed25519", "-out", priv])
+      {_, 0} = System.cmd("openssl", ["pkey", "-in", priv, "-pubout", "-out", pub])
+
+      File.write!(checksum_file, "deadbeef  deployex-ubuntu-24.04-otp-29.tar.gz\n")
+
+      {_, 0} =
+        System.cmd("openssl", [
+          "pkeyutl",
+          "-sign",
+          "-rawin",
+          "-inkey",
+          priv,
+          "-in",
+          checksum_file,
+          "-out",
+          sig_file
+        ])
+
+      %{public_key: File.read!(pub), checksum_file: checksum_file, sig_file: sig_file}
+    end
+
+    test "a correctly signed checksum file passes with no error output", context do
+      assert verify_checksum_signature(context) == {0, ""}
+    end
+
+    test "a checksum file modified after signing fails with a clear error", context do
+      File.write!(
+        context.checksum_file,
+        "deadbeef  deployex-ubuntu-24.04-otp-29.tar.gz\ntampered-extra-line\n"
+      )
+
+      assert verify_checksum_signature(context) ==
+               {1, "Error: signature verification failed for #{context.checksum_file}\n"}
+    end
+
+    test "a signature made with a different key fails with a clear error",
+         %{tmp_dir: tmp_dir} = context do
+      other_priv = Path.join(tmp_dir, "other-key.pem")
+      other_pub = Path.join(tmp_dir, "other-key.pub")
+
+      {_, 0} = System.cmd("openssl", ["genpkey", "-algorithm", "Ed25519", "-out", other_priv])
+      {_, 0} = System.cmd("openssl", ["pkey", "-in", other_priv, "-pubout", "-out", other_pub])
+
+      assert verify_checksum_signature(%{context | public_key: File.read!(other_pub)}) ==
+               {1, "Error: signature verification failed for #{context.checksum_file}\n"}
+    end
+
+    test "openssl missing from PATH errors with a clear message", %{tmp_dir: tmp_dir} = context do
+      # A PATH that still finds sed (used to extract the function) but no openssl
+      # anywhere on it - unlike /usr/bin, which ships openssl on macOS too.
+      no_openssl_bin = Path.join(tmp_dir, "no-openssl-bin")
+      File.mkdir_p!(no_openssl_bin)
+      File.ln_s!(System.find_executable("sed"), Path.join(no_openssl_bin, "sed"))
+
+      assert verify_checksum_signature(Map.put(context, :path, no_openssl_bin)) ==
+               {1, "Error: openssl is required to verify the release signature\n"}
+    end
+
+    defp verify_checksum_signature(context) do
+      err = Path.join(context.tmp_dir, "stderr")
+
+      env = [
+        {"PATH", Map.get(context, :path, System.get_env("PATH"))},
+        {"INSTALLER", @installer},
+        {"CHECKSUM_FILE", context.checksum_file},
+        {"SIG_FILE", context.sig_file},
+        {"DEPLOYEX_RELEASE_PUBLIC_KEY", context.public_key},
+        {"ERR", err}
+      ]
+
+      {_output, status} = System.cmd("bash", ["-c", @run_verify], env: env)
+      {status, File.read!(err)}
+    end
+  end
+
   describe "check_onepassword_env" do
     # yq and systemctl are stand-ins: yq answers the two queries the check makes, systemctl
     # prints what `systemctl show` would for the Environment and EnvironmentFiles properties

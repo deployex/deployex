@@ -8,6 +8,16 @@ DEFAULT_DEPLOYEX_VAR_LIB="/var/lib/deployex"
 DEFAULT_DEPLOYEX_LOG_PATH="/var/log/deployex"
 DEFAULT_DEPLOYEX_MONITORED_APP_LOG_PATH="/var/log/monitored-apps"
 
+# Public half of the Ed25519 key releases.yaml/testing-release.yaml sign checksum.txt
+# with. Pinned here so a compromised release channel cannot swap in its own key along
+# with the artifacts. Keep this in sync with devops/installer/release-signing-key.pub.
+# PLACEHOLDER: the matching private key was generated and discarded without being
+# saved or shared, so every signature check fails until the real key is in place -
+# see "Release signing" in SECURITY.md before cutting a release with this script.
+DEPLOYEX_RELEASE_PUBLIC_KEY='-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAR3gPDOtBxBTL3Yp8GfID6ibrCPHV8+PfAIa+rW2WpO8=
+-----END PUBLIC KEY-----'
+
 # Function to display usage information
 usage() {
     echo "Usage:"
@@ -243,6 +253,25 @@ fetch_release_file() {
     fi
 }
 
+# Verify checksum.txt against checksum.txt.sig with the pinned Ed25519 public key.
+# checksum.txt lists the hash of every release asset, so one signature covers all of
+# them; a release channel that can write the tarball and checksum.txt cannot also
+# forge a signature without the private key. Hard failure, no opt-out: an unsigned
+# or incorrectly signed checksum.txt means the download is not trusted.
+verify_checksum_signature() {
+  local checksum_file=$1 sig_file=$2
+
+    if ! command -v openssl >/dev/null 2>&1; then
+      echo "Error: openssl is required to verify the release signature" >&2
+      exit 1
+    fi
+    if ! openssl pkeyutl -verify -pubin -inkey <(printf '%s' "${DEPLOYEX_RELEASE_PUBLIC_KEY}") \
+         -rawin -in "${checksum_file}" -sigfile "${sig_file}" >/dev/null 2>&1; then
+      echo "Error: signature verification failed for ${checksum_file}" >&2
+      exit 1
+    fi
+}
+
 # The release asset for the host CPU. An amd64 asset has no architecture in its name,
 # as before the arm64 builds, so existing installs and mirrors keep working.
 release_file_name() {
@@ -287,10 +316,18 @@ download_and_verify_release() {
       echo "Error while trying to download checksum from: ${BASE_RELEASE}" >&2
       exit 1
     fi
+    if ! fetch_release_file "${BASE_RELEASE}/${CHECKSUM_FILE}.sig" "${CHECKSUM_FILE}.sig"; then
+      echo "Error while trying to download checksum signature from: ${BASE_RELEASE}" >&2
+      exit 1
+    fi
     if ! fetch_release_file "${BASE_RELEASE}/${FILENAME}" "${FILENAME}"; then
       echo "Error while trying to download release from: ${BASE_RELEASE}" >&2
       exit 1
     fi
+
+    echo "# Verify checksum signature                #" >&2
+    verify_checksum_signature "${CHECKSUM_FILE}" "${CHECKSUM_FILE}.sig"
+    echo "# Checksum signature verified successfully #" >&2
 
     echo "# Verify checksum                          #" >&2
     # Extract the expected checksum for this specific file
