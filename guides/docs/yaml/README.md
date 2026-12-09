@@ -554,7 +554,7 @@ Setting `release_public_key` on an application (see [Configuration Structure](#c
 Every other application is unaffected.
 
 DeployEx does not build or sign releases, the pipeline of the application does.
-The [`deployex/sign-release`](https://github.com/deployex/sign-release) action writes and signs `current.json` in one step, and [`deployex/myphoenixapp`](https://github.com/deployex/myphoenixapp) uses it.
+The [`deployex/current-json`](https://github.com/deployex/current-json) action writes and signs `current.json` in one step, and [`deployex/myphoenixapp`](https://github.com/deployex/myphoenixapp) uses it.
 The rest of this section is what it does, to do the same by hand or in another CI.
 
 ### What is signed
@@ -614,7 +614,7 @@ A tarball that does not match the signed `checksum` fails that deployment, like 
 
 Three things to know:
 
-- **Going back to a version means signing it again.** Putting back the `current.json` and the signature of a previous release is what a replay is. The pipeline publishes the previous version with a new `signed_at`, which `sign-release` does when it runs again for that version.
+- **Going back to a version means signing it again.** Putting back the `current.json` and the signature of a previous release is what a replay is. The pipeline publishes the previous version with a new `signed_at`, which `current-json` does when it runs again for that version.
 - **Releases are signed in the order they are published.** Two pipelines that finish out of order leave the older signature as the last one written, and the hosts that already deployed the newer one refuse it. Serialize the release job, as with a `concurrency` group in GitHub Actions.
 - **Manual mode deploys what was verified.** A version pinned from the dashboard is one this host deployed, and it kept the checksum that was signed then: the tarball is downloaded again and compared with it. A version deployed before the key was set has no checksum, and is refused with `manual_version_not_verified`.
 

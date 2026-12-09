@@ -251,7 +251,7 @@ DeployEx runs what this file names, pre-commands included, so whoever can write 
 }
 ```
 
-`app` and `env` say where the file belongs, `checksum` is the sha256 of the release tarball, and `signed_at` is when it was signed. A release that does not verify is refused, and the application goes on with the version it runs. See [Signing monitored-app releases](guides/docs/yaml/README.md#signing-monitored-app-releases), and the [`deployex/sign-release`](https://github.com/deployex/sign-release) action, which writes and signs the file in a pipeline.
+`app` and `env` say where the file belongs, `checksum` is the sha256 of the release tarball, and `signed_at` is when it was signed. A release that does not verify is refused, and the application goes on with the version it runs. See [Signing monitored-app releases](guides/docs/yaml/README.md#signing-monitored-app-releases), and the [`deployex/current-json`](https://github.com/deployex/current-json) action, which writes and signs the file in a pipeline.
 
 Once the file is captured, the deployment will start if no app is running or if the current app is running with a version that differs from the `current.json` file.
 
