@@ -10,6 +10,7 @@ defmodule Deployer.Monitor.Application do
   alias Deployer.Status
   alias Foundation.Catalog
   alias Foundation.Common
+  alias Foundation.Redacted
   alias Foundation.Rpc
   alias Foundation.Yaml.Readiness
   alias Host.Commander
@@ -709,8 +710,8 @@ defmodule Deployer.Monitor.Application do
   # The secrets of the application, read again at every start, so a value changed in the
   # secret store reaches the application at its next restart. They are kept out of the state,
   # which is mirrored in a table that other processes read. The process dictionary is read
-  # too, the process page of the dashboard prints it, so what is kept there is a function
-  # that returns them, which prints as a function
+  # too, the process page of the dashboard prints it, so what is kept there is wrapped in
+  # Foundation.Redacted, which prints with no fields rather than the value
   @secret_env_key {__MODULE__, :secret_env}
 
   defp secret_env(state) do
@@ -721,7 +722,7 @@ defmodule Deployer.Monitor.Application do
       %{adapter: adapter, path: path} ->
         case adapter.application_env(path) do
           {:ok, env} ->
-            Process.put(@secret_env_key, fn -> env end)
+            Process.put(@secret_env_key, Redacted.wrap(env))
             {:ok, env}
 
           {:error, reason} ->
@@ -736,13 +737,13 @@ defmodule Deployer.Monitor.Application do
       nil ->
         {:error, {:secrets, reason}}
 
-      kept when is_function(kept, 0) ->
+      %Redacted{} = kept ->
         Logger.warning(
           "Could not read the secrets of sname: #{sname}, using the ones from its last " <>
             "start, reason: #{inspect(reason)}"
         )
 
-        {:ok, kept.()}
+        {:ok, Redacted.unwrap(kept)}
     end
   end
 
@@ -837,13 +838,13 @@ defmodule Deployer.Monitor.Application do
 
   defp kept_secret_env do
     case Process.get(@secret_env_key) do
-      kept when is_function(kept, 0) -> kept.()
+      %Redacted{} = kept -> Redacted.unwrap(kept)
       _nothing_kept -> nil
     end
   end
 
   defp keep_secret_env(nil), do: Process.delete(@secret_env_key)
-  defp keep_secret_env(env), do: Process.put(@secret_env_key, fn -> env end)
+  defp keep_secret_env(env), do: Process.put(@secret_env_key, Redacted.wrap(env))
 
   defp build_export_command([]), do: ""
 

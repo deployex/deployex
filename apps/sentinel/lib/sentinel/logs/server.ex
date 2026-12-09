@@ -87,6 +87,12 @@ defmodule Sentinel.Logs.Server do
      }}
   end
 
+  # Each entry is a log line or log type list written as it arrived, there is no source
+  # to rebuild it from but itself. An upgrade that changes its shape also changes this
+  # module, and starts writing and reading the new shape from then on
+  @impl true
+  def code_change(_old_vsn, state, _extra), do: {:ok, state}
+
   @impl true
   def handle_info(
         {:terminal_update,

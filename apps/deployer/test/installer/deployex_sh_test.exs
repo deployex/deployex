@@ -406,7 +406,7 @@ defmodule Deployer.Installer.DeployexShTest do
     # prints what `systemctl show` would for the Environment and EnvironmentFiles properties
     @run_check ~S"""
     for name in onepassword_adapters service_env_names check_onepassword_env; do
-      eval "$(sed -n "/^${name}() {\$/,/^}\$/p" "${INSTALLER}")"
+      eval "$(sed -n '/^'"${name}"'() {$/,/^}$/p' "${INSTALLER}")"
     done
     DEPLOYEX_SERVICE_NAME=deployex.service
     check_onepassword_env /etc/deployex/deployex.yaml 2>"${ERR}"

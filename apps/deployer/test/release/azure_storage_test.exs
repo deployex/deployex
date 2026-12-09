@@ -110,6 +110,63 @@ defmodule Deployer.Release.AzureStorageTest do
     end
   end
 
+  test "download_current_json/1 success" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _url, _headers -> %{} end,
+         request: fn _data, _module ->
+           {:ok, %Finch.Response{status: 200, body: "current-json-bytes"}}
+         end
+       ]}
+    ]) do
+      assert AzureStorage.download_current_json("myphoenixapp") == "current-json-bytes"
+    end
+  end
+
+  test "download_current_json/1 error status" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _url, _headers -> %{} end,
+         request: fn _data, _module -> {:ok, %Finch.Response{status: 404, body: ""}} end
+       ]}
+    ]) do
+      assert capture_log(fn ->
+               assert AzureStorage.download_current_json("myphoenixapp") == nil
+             end) =~ "Error downloading current.json for myphoenixapp, reason: {:error, 404}"
+    end
+  end
+
+  test "download_current_json_signature/1 success" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _url, _headers -> %{} end,
+         request: fn _data, _module ->
+           {:ok, %Finch.Response{status: 200, body: "a-signature"}}
+         end
+       ]}
+    ]) do
+      assert AzureStorage.download_current_json_signature("myphoenixapp") == "a-signature"
+    end
+  end
+
+  test "download_current_json_signature/1 error status" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _url, _headers -> %{} end,
+         request: fn _data, _module -> {:ok, %Finch.Response{status: 404, body: ""}} end
+       ]}
+    ]) do
+      assert capture_log(fn ->
+               assert AzureStorage.download_current_json_signature("myphoenixapp") == nil
+             end) =~
+               "Error downloading current.json.sig for myphoenixapp, reason: {:error, 404}"
+    end
+  end
+
   # Locks the Shared Key signature algorithm in place (see
   # https://learn.microsoft.com/rest/api/storageservices/authorize-with-shared-key) against a
   # fixed date, account, container and blob path, so a change to the canonicalization logic that

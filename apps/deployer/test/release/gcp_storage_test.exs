@@ -116,4 +116,65 @@ defmodule Deployer.Release.GcpStorageTest do
       assert {:error, :invalid_data} = GcpStorage.download_release(name, version, new_path)
     end
   end
+
+  test "download_current_json/1 success" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _path, _headers, _options -> %{} end,
+         request: fn _data, _module ->
+           {:ok, %Finch.Response{status: 200, body: "current-json-bytes"}}
+         end
+       ]},
+      {Goth, [], [fetch!: fn _name -> %{token: "gcp-token"} end]}
+    ]) do
+      assert GcpStorage.download_current_json("myphoenixapp") == "current-json-bytes"
+    end
+  end
+
+  test "download_current_json/1 error status" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _path, _headers, _options -> %{} end,
+         request: fn _data, _module -> {:ok, %Finch.Response{status: 404, body: ""}} end
+       ]},
+      {Goth, [], [fetch!: fn _name -> %{token: "gcp-token"} end]}
+    ]) do
+      assert capture_log(fn ->
+               assert GcpStorage.download_current_json("myphoenixapp") == nil
+             end) =~ "Error downloading current.json for myphoenixapp, reason: {:error, 404}"
+    end
+  end
+
+  test "download_current_json_signature/1 success" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _path, _headers, _options -> %{} end,
+         request: fn _data, _module ->
+           {:ok, %Finch.Response{status: 200, body: "a-signature"}}
+         end
+       ]},
+      {Goth, [], [fetch!: fn _name -> %{token: "gcp-token"} end]}
+    ]) do
+      assert GcpStorage.download_current_json_signature("myphoenixapp") == "a-signature"
+    end
+  end
+
+  test "download_current_json_signature/1 error status" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _path, _headers, _options -> %{} end,
+         request: fn _data, _module -> {:ok, %Finch.Response{status: 404, body: ""}} end
+       ]},
+      {Goth, [], [fetch!: fn _name -> %{token: "gcp-token"} end]}
+    ]) do
+      assert capture_log(fn ->
+               assert GcpStorage.download_current_json_signature("myphoenixapp") == nil
+             end) =~
+               "Error downloading current.json.sig for myphoenixapp, reason: {:error, 404}"
+    end
+  end
 end

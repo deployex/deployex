@@ -59,4 +59,33 @@ defmodule Deployer.Release.S3Test do
       assert {:error, :invalid_data} = S3.download_release(name, version, new_path)
     end
   end
+
+  test "download_current_json/1 success" do
+    with_mock ExAws, [], request: fn _command -> {:ok, %{body: "current-json-bytes"}} end do
+      assert S3.download_current_json("myphoenixapp") == "current-json-bytes"
+    end
+  end
+
+  test "download_current_json/1 error" do
+    with_mock ExAws, [], request: fn _command -> {:error, :enoent} end do
+      assert capture_log(fn ->
+               assert S3.download_current_json("myphoenixapp") == nil
+             end) =~ "Error downloading current.json for myphoenixapp, reason: {:error, :enoent}"
+    end
+  end
+
+  test "download_current_json_signature/1 success" do
+    with_mock ExAws, [], request: fn _command -> {:ok, %{body: "a-signature"}} end do
+      assert S3.download_current_json_signature("myphoenixapp") == "a-signature"
+    end
+  end
+
+  test "download_current_json_signature/1 error" do
+    with_mock ExAws, [], request: fn _command -> {:error, :enoent} end do
+      assert capture_log(fn ->
+               assert S3.download_current_json_signature("myphoenixapp") == nil
+             end) =~
+               "Error downloading current.json.sig for myphoenixapp, reason: {:error, :enoent}"
+    end
+  end
 end

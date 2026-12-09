@@ -52,6 +52,10 @@ defmodule Deployer.Resources.Server do
   @impl true
   def handle_call(:sample, _from, state), do: {:reply, :ok, sample(state)}
 
+  # Rebuilds the table right away, rather than leaving it to the next scheduled sample
+  @impl true
+  def code_change(_old_vsn, state, _extra), do: {:ok, sample(state)}
+
   ### ==========================================================================
   ### Public APIs
   ### ==========================================================================

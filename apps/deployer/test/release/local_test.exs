@@ -46,4 +46,32 @@ defmodule Deployer.Release.LocalTest do
 
     assert {:error, :enoent} = Local.download_release(name, version, download_path)
   end
+
+  test "download_current_json/1 success" do
+    FixtureCatalog.create_current_json("testapp")
+
+    assert Local.download_current_json("testapp") ==
+             Jason.encode!(%{version: "1.0.0", hash: "local"})
+  end
+
+  test "download_current_json/1 error" do
+    assert capture_log(fn ->
+             assert Local.download_current_json("missingapp") == nil
+           end) =~ "Error downloading current.json for missingapp, reason: {:error, :enoent}"
+  end
+
+  test "download_current_json_signature/1 success" do
+    bucket = Application.fetch_env!(:deployer, Deployer.Release)[:bucket]
+    dir = "#{bucket}/versions/testapp/local"
+    File.mkdir_p!(dir)
+    File.write!("#{dir}/current.json.sig", "a-signature")
+
+    assert Local.download_current_json_signature("testapp") == "a-signature"
+  end
+
+  test "download_current_json_signature/1 error" do
+    assert capture_log(fn ->
+             assert Local.download_current_json_signature("missingapp") == nil
+           end) =~ "Error downloading current.json.sig for missingapp, reason: {:error, :enoent}"
+  end
 end
