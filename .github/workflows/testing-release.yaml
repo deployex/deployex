@@ -141,7 +141,12 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update -qq
-          apt-get install -y -qq openssl wget awscli ca-certificates yq >/dev/null
+          apt-get install -y -qq openssl wget ca-certificates curl unzip yq >/dev/null
+          # The awscli apt package lives in Ubuntu's universe component, not enabled in
+          # this base image - installed from AWS's own bundle instead.
+          curl -s "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o awscliv2.zip
+          unzip -q awscliv2.zip
+          ./aws/install
 
       - name: Fetch the installer this run just published
         env:
