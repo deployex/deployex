@@ -107,6 +107,7 @@ notifications:
       - "config_changed"                                 # Upgradable config change detected in YAML
       - "config_change_applied"                          # Pending config changes successfully applied
       - "pre_command_failed"                             # A pre-command failed. Retries report each command once
+      - "release_verification_failed"                    # The release of an application with a release_public_key was refused
       - "version_ghosted"                                # A version was ghosted, this host does not deploy it again
       - "pipeline_not_started"                           # A Broadway pipeline is down after a hot upgrade that succeeded
       - "deployment_rollback"                            # An instance starts to go back from a version ghosted here
@@ -300,10 +301,12 @@ applications:
       adapter: "1password-connect"     # 1password-connect, 1password-cli or directory
       path: "vaults/production/items/myphoenixapp"
 
-    # Release signing (optional, disabled by default). A base64-encoded 32-byte Ed25519
-    # public key. When set, DeployEx downloads current.json.sig next to current.json, verifies
-    # it, and only then trusts current.json's checksum field to check the downloaded release
-    # tarball - see "Signing monitored-app releases". Absent, nothing here is checked, as before.
+    # Release signing (optional, disabled by default). The Ed25519 public key of the pipeline
+    # that releases this application: the 32 bytes of the key in base64, or the PEM that
+    # openssl writes. A list of keys accepts a release signed with any of them, for the time
+    # of a rotation. When set, DeployEx verifies current.json.sig before it trusts anything
+    # in current.json, and the tarball against the checksum signed there. A release that does
+    # not verify is refused - see "Signing monitored-app releases". Absent, nothing is checked.
     release_public_key: "N8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY="
 
     # Oban (optional). Shows the background jobs of the application in the Oban page of the
@@ -544,51 +547,137 @@ Both can be used by the same application: the provider runs after the environmen
 
 ## Signing monitored-app releases
 
-DeployEx trusts whatever `current.json` and the release tarball a storage backend (S3, GCS, Azure Storage, a local path) hands it - there is no checksum or signature by default, the same as before this section existed.
-Setting `release_public_key` on an application (see [Configuration Structure](#configuration-structure)) turns on verification for that application only; every other application is unaffected.
+DeployEx deploys whatever `current.json` and release tarball its storage (S3, GCS, Azure Storage, a local path) hands it.
+By default nothing is checked, so whoever can write to that storage decides what runs: a leaked storage credential or a compromised step of a pipeline is enough.
 
-DeployEx does not build or sign these artifacts - that is the application's own release pipeline.
-This is the file layout and the producing-side recipe it has to follow.
+Setting `release_public_key` on an application (see [Configuration Structure](#configuration-structure)) makes DeployEx accept only the releases signed by the holder of the matching private key, for that application only.
+Every other application is unaffected.
 
-### File layout
+DeployEx does not build or sign releases, the pipeline of the application does.
+The [`deployex/sign-release`](https://github.com/deployex/sign-release) action writes and signs `current.json` in one step, and [`deployex/myphoenixapp`](https://github.com/deployex/myphoenixapp) uses it.
+The rest of this section is what it does, to do the same by hand or in another CI.
 
-Next to the `current.json` a storage backend already serves at `versions/<app>/<env>/current.json`, the pipeline publishes two more things:
+### What is signed
 
-- `current.json` itself gains one field, `checksum`: the sha256 hex digest of that version's release tarball (`dist/<app>/<app>-<version>.tar.gz`).
-- `current.json.sig`, a detached Ed25519 signature over the exact bytes of `current.json` (not a re-encoding of it - whitespace and key order must be the published bytes, since that is what gets verified).
+The pipeline publishes two files at `versions/<app>/<env>/`:
 
-One signature covers both: verifying `current.json.sig` against `current.json` authenticates `version`, `pre_commands` and `hot_upgrade_config_change` directly, and `checksum` transitively authenticates the tarball once DeployEx downloads it and checks its own sha256 against that field.
-A `release_public_key` set with no matching `checksum`/`current.json.sig` published is a hard failure: DeployEx logs it and keeps running the version it already has, the same as a bad signature.
+- `current.json`, with the fields below.
+- `current.json.sig`, the Ed25519 signature of the exact bytes of `current.json`: the 64 bytes that `openssl` writes, or their base64, which is what `cosign sign-blob` and most tools write.
+
+```json
+{
+  "app": "myphoenixapp",
+  "env": "prod",
+  "version": "1.2.3",
+  "checksum": "9f2c4e0a...",
+  "signed_at": 1796000000,
+  "pre_commands": ["eval MyApp.Release.migrate"],
+  "hot_upgrade_config_change": true
+}
+```
+
+| Field | Required with a key | What DeployEx checks |
+|---|---|---|
+| `app` | yes | It is the `name` of the application in `deployex.yaml`. A file signed for another application is refused, even with the same key. |
+| `env` | yes | It is the `account_name` of `deployex.yaml`, the `<env>` of the path. A file signed for staging is refused in production, even with the same key. |
+| `version` | yes | As without a key: the version to run. |
+| `checksum` | yes | The sha256 of `dist/<app>/<app>-<version>.tar.gz`, in hexadecimal. The tarball is downloaded and compared with it before it is unpacked. |
+| `signed_at` | yes | The time the file was signed, in seconds since 1970. A file signed before the release this host deployed last is a replay, and is refused. |
+| `pre_commands`, `hot_upgrade_config_change`, `hash` | no | As without a key. They are covered by the signature like the rest of the file. |
+
+One signature covers everything: it authenticates what the file says, and `checksum` authenticates the tarball.
+The signature alone says who wrote a file, not where it belongs or when: `app`, `env` and `signed_at` are what stops a valid file from being used somewhere else, or again later.
+
+### What happens to a release that does not verify
+
+It is refused: the application goes on with the version it runs, and nothing of the refused `current.json` is used, its `pre_commands` included.
+DeployEx reads the file again at each check, so the release is deployed as soon as it verifies.
+
+A refusal is logged and sent as the `release_verification_failed` notification, with its `reason`, once it was refused for the same reason at two checks in a row, and again when the reason changes, not at each check.
+One check alone is not reported: `current.json` and its signature are two uploads, and a check that falls between them reads a file and a signature that do not belong together.
+
+| `reason` | Meaning |
+|---|---|
+| `current_json_not_found` | `current.json` could not be read. |
+| `signature_not_found` | `current.json.sig` could not be read: the release is not signed. |
+| `signature_malformed` | `current.json.sig` is not 64 bytes, nor the base64 of 64 bytes. |
+| `signature_invalid` | The file was not signed with a `release_public_key` of this application, or was changed after it was signed. |
+| `current_json_invalid` | The signed file is not a JSON object. |
+| `app_mismatch` | `app` is missing, or names another application. |
+| `env_mismatch` | `env` is missing, or names another environment. |
+| `checksum_missing` | `checksum` is missing, or is not a sha256 in hexadecimal. |
+| `signed_at_missing` | `signed_at` is missing, or is not a number of seconds. |
+| `replayed` | The file was signed before the release this host deployed last. |
+| `manual_version_not_verified` | The version pinned in manual mode was deployed before the application had a key. |
+
+A tarball that does not match the signed `checksum` fails that deployment, like any other download that fails.
+
+Three things to know:
+
+- **Going back to a version means signing it again.** Putting back the `current.json` and the signature of a previous release is what a replay is. The pipeline publishes the previous version with a new `signed_at`, which `sign-release` does when it runs again for that version.
+- **Releases are signed in the order they are published.** Two pipelines that finish out of order leave the older signature as the last one written, and the hosts that already deployed the newer one refuse it. Serialize the release job, as with a `concurrency` group in GitHub Actions.
+- **Manual mode deploys what was verified.** A version pinned from the dashboard is one this host deployed, and it kept the checksum that was signed then: the tarball is downloaded again and compared with it. A version deployed before the key was set has no checksum, and is refused with `manual_version_not_verified`.
 
 ### Generating the keypair
 
 ```bash
 openssl genpkey -algorithm Ed25519 -out release-signing-key.pem
-openssl pkey -in release-signing-key.pem -pubout -outform DER -out release-signing-key.der
-# Last 32 bytes of the DER file are the raw public key; this is what release_public_key expects
-tail -c 32 release-signing-key.der | base64
+openssl pkey -in release-signing-key.pem -pubout -out release-signing-key.pub
 ```
 
-Keep `release-signing-key.pem` out of the repository and out of the release pipeline's logs - store it as a secret in whatever the pipeline already uses (a repository or CI secret, a secrets manager). Only the base64 output goes into `deployex.yaml`.
+`release-signing-key.pub` is what goes in `release_public_key`, as it is:
+
+```yaml
+    release_public_key: |
+      -----BEGIN PUBLIC KEY-----
+      MCowBQYDK2VwAyEAN8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY=
+      -----END PUBLIC KEY-----
+```
+
+or on one line, the 32 bytes of the key in base64:
+
+```bash
+openssl pkey -in release-signing-key.pem -pubout -outform DER | tail -c 32 | base64
+```
+
+Keep `release-signing-key.pem` out of the repository and out of the logs of the pipeline: store it as a secret of the CI, or in a secrets manager.
+Use one key for each environment. `env` already stops a file signed for staging from being deployed in production, and a key of its own means that a staging key that leaks signs nothing for production.
 
 ### Signing a release, as a build step
 
 ```bash
-# $VERSION is this release's version, $TARBALL its tarball, already uploaded to dist/<app>/
+# $APP is the name of the application in deployex.yaml, $ENV its account_name,
+# $VERSION the version of this release and $TARBALL its tarball, uploaded to dist/<app>/
 CHECKSUM=$(sha256sum "$TARBALL" | awk '{print $1}')
-jq -n --arg version "$VERSION" --arg checksum "$CHECKSUM" \
-  '{version: $version, checksum: $checksum}' > current.json
+jq -n --arg app "$APP" --arg env "$ENV" --arg version "$VERSION" \
+  --arg checksum "$CHECKSUM" --argjson signed_at "$(date -u +%s)" \
+  '{app: $app, env: $env, version: $version, checksum: $checksum, signed_at: $signed_at}' > current.json
 
 openssl pkeyutl -sign -rawin -inkey release-signing-key.pem \
   -in current.json -out current.json.sig
 
-# Upload current.json and current.json.sig to versions/<app>/<env>/, replacing the
-# unsigned current.json a pipeline without this step would have published instead.
+# Upload the tarball to dist/<app>/ first, then current.json and current.json.sig
+# to versions/<app>/<env>/.
 ```
 
-Any `pre_commands` or `hot_upgrade_config_change` the release needs go into the same `jq` call, exactly as an unsigned `current.json` would carry them - signing does not change what current.json otherwise contains.
+Any `pre_commands` or `hot_upgrade_config_change` the release needs go into the same `jq` call.
+Upload the tarball before the two files: once they verify, a host downloads it at its next check.
 
-A rotated key means regenerating the pair, updating `release_public_key` in `deployex.yaml`, and restarting DeployEx (this field is not picked up by the runtime upgrade watcher, see [Runtime Configuration Upgrades](#runtime-configuration-upgrades)) before the pipeline starts signing with the new key - a release signed with the new key but verified against the still-pinned old one fails closed, same as any other bad signature.
+### Rotating the key
+
+`release_public_key` takes a list, and a release signed with any key of the list is accepted:
+
+```yaml
+    release_public_key:
+      - "N8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY=" # the key in use
+      - "q6mCPDIAwfYDYPSLWdLKA3bJYzJmHXMm4MdvX9nA4Zo=" # the next one
+```
+
+1. Add the new public key to the list, and restart DeployEx: this field is not picked up by the runtime upgrade watcher, see [Runtime Configuration Upgrades](#runtime-configuration-upgrades).
+2. Change the private key the pipeline signs with.
+3. Once a release signed with the new key is deployed, remove the old key from the list, and restart DeployEx.
+
+After a key leaked, skip the overlap: replace the key in the list, restart DeployEx, then sign with the new one. Releases signed with the old key are refused from the restart on.
 
 ## Running behind a TLS-terminating proxy
 

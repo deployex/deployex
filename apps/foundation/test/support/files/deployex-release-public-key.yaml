@@ -20,6 +20,19 @@ applications:
   - name: "myumbrella"
     language: "elixir"
     replicas: 1
+    # Two keys, for the time of a rotation: the raw key in base64, and the PEM openssl writes
+    release_public_key:
+      - "q6mCPDIAwfYDYPSLWdLKA3bJYzJmHXMm4MdvX9nA4Zo="
+      - |
+        -----BEGIN PUBLIC KEY-----
+        MCowBQYDK2VwAyEAN8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY=
+        -----END PUBLIC KEY-----
     replica_ports:
       - key: PORT
         base: 4050
+  - name: "myerlang"
+    language: "erlang"
+    replicas: 1
+    replica_ports:
+      - key: PORT
+        base: 4100

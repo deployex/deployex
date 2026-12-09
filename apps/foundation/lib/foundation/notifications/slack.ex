@@ -27,6 +27,7 @@ defmodule Foundation.Notifications.Slack do
             - "config_changed"
             - "config_change_applied"
             - "pre_command_failed"
+            - "release_verification_failed"
             - "version_ghosted"
             - "pipeline_not_started"
             - "deployment_rollback"
@@ -69,6 +70,7 @@ defmodule Foundation.Notifications.Slack do
   | `config_changed`                | ⚙️    | Upgradable config change detected in YAML             |
   | `config_change_applied`         | ✅    | Pending config changes successfully applied           |
   | `pre_command_failed`            | ⛔    | A pre-command failed, each command reported once      |
+  | `release_verification_failed`   | 🔏    | The release of a signed application was refused       |
   | `version_ghosted`               | 👻    | A version was ghosted, it is not deployed again here  |
   | `pipeline_not_started`          | ⛔    | A pipeline is down after a hot upgrade that succeeded |
   | `deployment_rollback`           | ↩️    | An instance starts to go back from a ghosted version  |
@@ -231,6 +233,13 @@ defmodule Foundation.Notifications.Slack do
     """
     ⛔ *pre_command_failed* — `#{payload.sname}` on `#{payload.node}`
     Command: `#{payload.command}`, reason: #{payload.reason}\
+    """
+  end
+
+  defp format_message("release_verification_failed", payload) do
+    """
+    🔏 *release_verification_failed* — `#{payload.name}` on `#{payload.node}`
+    The release was refused: #{payload.message}\
     """
   end
 

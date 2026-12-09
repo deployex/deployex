@@ -59,7 +59,8 @@ defmodule Deployer.Engine.Worker do
             readiness: %Foundation.Yaml.Readiness{},
             liveness: nil,
             secrets: nil,
-            pending_pre_commands: nil
+            pending_pre_commands: nil,
+            release_verification_error: nil
 
   @dialyzer {:nowarn_function, initialize_version: 1}
 
@@ -640,6 +641,7 @@ defmodule Deployer.Engine.Worker do
     |> Map.put_new(:readiness, %Foundation.Yaml.Readiness{})
     |> Map.put_new(:liveness, nil)
     |> Map.put_new(:secrets, nil)
+    |> Map.put_new(:release_verification_error, nil)
     |> Map.update!(
       :deployments,
       &Map.new(&1, fn {i, deployment} -> {i, upgrade_deployment(deployment)} end)
@@ -1006,6 +1008,7 @@ defmodule Deployer.Engine.Worker do
     state = put_in(state.deployments[current].version, current_version)
 
     release = Release.get_current_version_map(name)
+    state = report_release_verification(state, release)
     target = target(state, release)
     stopped? = state.deployments[current].state == :stopped
     fall_back? = match?({:fall_back, _release, _ghosted}, target)
@@ -1105,6 +1108,51 @@ defmodule Deployer.Engine.Worker do
   # What the instances move to. They follow current.json or a pin. When this host ghosted that
   # version, only the instances on a ghosted version leave it, for the newest version that another
   # instance runs, so the host stops running a version it found unstable
+  # A release that does not verify is read again at every check, and refused each time. It
+  # is reported once it was refused for the same reason at two checks in a row, and again
+  # when the reason changes, not at each check. One check alone is not reported: current.json
+  # and its signature are two uploads, and a check that falls between them reads a file and
+  # a signature that do not belong together.
+  defp report_release_verification(
+         %{release_verification_error: nil} = state,
+         %{verification_error: nil}
+       ),
+       do: state
+
+  defp report_release_verification(
+         %{release_verification_error: error} = state,
+         %{verification_error: error}
+       ),
+       do: state
+
+  defp report_release_verification(
+         %{release_verification_error: reported} = state,
+         %{verification_error: nil}
+       ) do
+    if is_atom(reported), do: Logger.info("The release of #{state.name} verifies again")
+    %{state | release_verification_error: nil}
+  end
+
+  defp report_release_verification(
+         %{release_verification_error: {:seen_once, reason}} = state,
+         %{verification_error: reason}
+       ) do
+    message = Release.verification_error_message(reason)
+    Logger.error("The release of #{state.name} was refused: #{message}")
+
+    Foundation.Notifications.notify("release_verification_failed", %{
+      node: node(),
+      name: state.name,
+      reason: reason,
+      message: message
+    })
+
+    %{state | release_verification_error: reason}
+  end
+
+  defp report_release_verification(state, %{verification_error: reason}),
+    do: %{state | release_verification_error: {:seen_once, reason}}
+
   defp target(_state, %{version: nil}), do: nil
 
   defp target(

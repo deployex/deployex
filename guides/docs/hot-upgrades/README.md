@@ -555,6 +555,7 @@ DeployEx sends `deployment_rollback` when that deployment starts.
 That deployment is not ghosted when it fails its own rollback window, also after a DeployEx restart, so the instance tries it again.
 Each failed try sends `deployment_complete` with status `:error`.
 After a ghost, point `current.json` to a good version.
+For an application with a `release_public_key`, sign that version again: the `current.json` and the signature of a previous release, put back as they were, are a replay, and are refused. See [Signing monitored-app releases](../yaml/README.md#signing-monitored-app-releases).
 The `version_ghosted` notification tells the pipeline that writes `current.json` when to do it.
 The `pre_command_failed` notification reports a failing pre-command before that.
 Retries report each failing pre-command once, until the pre-commands pass.
