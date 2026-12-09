@@ -94,8 +94,29 @@ This covers DeployEx's own release artifacts only: the release tarballs and the 
 Verifying needs OpenSSL 3.0 or later, for `pkeyutl -rawin`. Ubuntu 24.04 has it.
 It does not cover:
 
-- The multi-arch Docker image `releases.yaml` pushes to `ghcr.io/deployex/deployex` (unsigned).
+- The multi-arch Docker image `releases.yaml` pushes to `ghcr.io/deployex/deployex` - signed separately, see "Image signing" below.
 - Releases of applications DeployEx deploys, downloaded through `Deployer.Release.Adapter` (S3, GCS, Azure Storage, local file) - those come from each application's own build pipeline, with no shared key, and are a separate concern.
+
+## Image signing
+
+The multi-arch image `releases.yaml` pushes to `ghcr.io/deployex/deployex` is signed with [cosign](https://docs.sigstore.dev/), keyless: the signing certificate comes from GitHub's own OIDC token through Sigstore's Fulcio, tied to this exact repository and workflow, with a public record in Rekor.
+There is no private key here: nothing for DeployEx to generate, hold as a secret, or rotate.
+
+`dockerManifest` signs the digest of the multi-arch manifest it creates, not each per-arch image on its own.
+The manifest's digest already covers the per-arch digests it lists, so a tag, or a pull that resolves through it to one architecture, is covered by the same signature.
+
+Verify an image with:
+
+```bash
+cosign verify ghcr.io/deployex/deployex:<version> \
+  --certificate-identity-regexp 'https://github.com/deployex/deployex/.github/workflows/releases.yaml@.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+A successful verification means Fulcio issued the signing certificate to a run of this workflow, in this repository, and Rekor recorded it publicly.
+It does not mean the code the image was built from is good, and it does not mean a tag still points at the image that was signed: a tag can be moved to a different, unsigned image after the fact, and this does not detect that.
+
+`testing-release.yaml` does not build or push a Docker image, so there is nothing there to sign yet.
 
 ## Reporting a vulnerability
 
