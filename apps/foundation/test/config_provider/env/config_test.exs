@@ -1,7 +1,6 @@
 defmodule Foundation.ConfigProvider.Env.ConfigTest do
   use ExUnit.Case, async: false
 
-  import ExUnit.CaptureLog
   import Mock
 
   alias Foundation.ConfigProvider.Env.Config
@@ -801,35 +800,14 @@ defmodule Foundation.ConfigProvider.Env.ConfigTest do
     end
   end
 
-  test "load/3 with error with no valid yaml file" do
+  @tag :capture_log
+  test "load/3 raises when the yaml file cannot be loaded" do
     with_mocks([
       {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> "." end]}
     ]) do
-      config = [
-        {:foundation,
-         [
-           {Foundation.ConfigProvider.Secrets.Manager,
-            adapter: Foundation.ConfigProvider.Secrets.Gcp, path: "any-env-path"},
-           {:env, "not-set"},
-           {:logs_retention_time_ms, 0},
-           {:config_checksum, nil}
-         ]},
-        {:deployex_web,
-         [
-           {DeployexWeb.Endpoint,
-            [
-              url: [host: "not-set", port: 443, scheme: "https"],
-              http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, port: 999]
-            ]}
-         ]},
-        {:ex_aws, [region: "not-set"]},
-        {:observer_web, [mode: :observer, data_retention_period: 0]}
-      ]
-
-      assert capture_log(fn ->
-               assert config == Config.load(config, [])
-             end) =~
-               "Error loading the YAML file, default configuration will be applied"
+      assert_raise RuntimeError, ~r/Could not load the DeployEx YAML configuration file/, fn ->
+        Config.load([], [])
+      end
     end
   end
 
@@ -1199,34 +1177,14 @@ defmodule Foundation.ConfigProvider.Env.ConfigTest do
     end
   end
 
-  test "load/3 Yaml file not found, keep the configuration" do
+  @tag :capture_log
+  test "load/3 raises when DEPLOYEX_CONFIG_YAML_PATH is not set" do
     with_mocks([
       {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> nil end]}
     ]) do
-      config = [
-        {:foundation,
-         [
-           {Foundation.ConfigProvider.Secrets.Manager,
-            adapter: Foundation.ConfigProvider.Secrets.Gcp, path: "any-env-path"},
-           {:env, "not-set"},
-           {:config_checksum, nil}
-         ]},
-        {:deployex_web,
-         [
-           {DeployexWeb.Endpoint,
-            [
-              url: [host: "not-set", port: 443, scheme: "https"],
-              http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, port: 999]
-            ]}
-         ]},
-        {:ex_aws, [region: "not-set"]},
-        {:observer_web, [mode: :observer, data_retention_period: 0]}
-      ]
-
-      assert capture_log(fn ->
-               assert config == Config.load(config, [])
-             end) =~
-               "DEPLOYEX_CONFIG_YAML_PATH not defined, default configuration will be applied"
+      assert_raise RuntimeError, ~r/DEPLOYEX_CONFIG_YAML_PATH is not set/, fn ->
+        Config.load([], [])
+      end
     end
   end
 end
