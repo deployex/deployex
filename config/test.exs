@@ -152,3 +152,10 @@ config :phoenix_live_view,
 
 # A database that is away is given up on quickly
 config :deployex_web, DeployexWeb.Oban, check_timeout: 300
+
+# :telemetry_poller starts its own always-on poller for vm.memory and the like, independent
+# of DeployexWeb.Telemetry's own child, on a fixed period with no way to pause it per test.
+# A test that asserts on an exact vm.memory value races it: tests inject the telemetry
+# events they assert on themselves, so this default poller has nothing to add, only a race
+# to lose on an unlucky run.
+config :telemetry_poller, default: false
