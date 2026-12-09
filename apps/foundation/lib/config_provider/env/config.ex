@@ -22,6 +22,10 @@ defmodule Foundation.ConfigProvider.Env.Config do
     - opts is just the return value of init/1.
 
   Calls out to read, parse and apply the configurations defined in the YAML file.
+
+  Raises when the YAML file is missing, unset, or fails to load: DeployEx has no
+  usable configuration without it, and later config providers (notably
+  `Foundation.ConfigProvider.Secrets.Manager`) depend on keys this one sets.
   """
   @impl Config.Provider
   # credo:disable-for-lines:1
@@ -221,16 +225,15 @@ defmodule Foundation.ConfigProvider.Env.Config do
         Config.Reader.merge(config, updated_config)
 
       {:error, :not_found} ->
-        Logger.warning(
-          "DEPLOYEX_CONFIG_YAML_PATH not defined, default configuration will be applied"
-        )
+        raise """
+        DEPLOYEX_CONFIG_YAML_PATH is not set. DeployEx requires it to point to a \
+        deployex.yaml configuration file and cannot start without it.
+        """
 
-        config
-
-      {:error, _reason} ->
-        Logger.error("Error loading the YAML file, default configuration will be applied")
-
-        config
+      {:error, reason} ->
+        raise """
+        Could not load the DeployEx YAML configuration file: #{inspect(reason)}
+        """
     end
   end
 
