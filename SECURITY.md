@@ -94,8 +94,44 @@ This covers DeployEx's own release artifacts only: the release tarballs and the 
 Verifying needs OpenSSL 3.0 or later, for `pkeyutl -rawin`. Ubuntu 24.04 has it.
 It does not cover:
 
-- The multi-arch Docker image `releases.yaml` pushes to `ghcr.io/deployex/deployex` (unsigned).
+- The multi-arch Docker image `releases.yaml` pushes to `ghcr.io/deployex/deployex` - signed separately, see "Image signing" below.
 - Releases of applications DeployEx deploys, downloaded through `Deployer.Release.Adapter` (S3, GCS, Azure Storage, local file) - those come from each application's own build pipeline, with no shared key, and are a separate concern.
+
+## Image signing
+
+The multi-arch image `releases.yaml` pushes to `ghcr.io/deployex/deployex` is signed with [cosign](https://docs.sigstore.dev/), keyless: the signing certificate comes from GitHub's own OIDC token through Sigstore's Fulcio, tied to this exact repository and workflow, with a public record in Rekor.
+There is no private key here: nothing for DeployEx to generate, hold as a secret, or rotate.
+
+`dockerManifest` signs the digest of the multi-arch manifest it creates, not each per-arch image on its own.
+The manifest's digest already covers the per-arch digests it lists, so a tag, or a pull that resolves through it to one architecture, is covered by the same signature.
+
+Verify an image by its digest, and deploy that same digest:
+
+```bash
+IMAGE=ghcr.io/deployex/deployex
+DIGEST=$(docker buildx imagetools inspect "$IMAGE:<version>" --format '{{json .}}' | jq -r '.manifest.digest')
+
+cosign verify "$IMAGE@$DIGEST" \
+  --certificate-identity-regexp '^https://github\.com/deployex/deployex/\.github/workflows/releases\.yaml@refs/tags/.+$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+# then run "$IMAGE@$DIGEST", not "$IMAGE:<version>"
+```
+
+The identity is anchored to `refs/tags/`: releases only run on a tag push, so a certificate issued to a run of this workflow from a branch is refused.
+For one release, `--certificate-identity` with the full value ending in `@refs/tags/<version>` is stricter still.
+The image is signed with cosign 3; verify with cosign 3 or later.
+
+A tag can be moved to a different, unsigned image after the fact.
+Verifying `"$IMAGE:<version>"` and then pulling the tag again leaves a gap between the two; verifying a digest and running that digest does not.
+On Kubernetes, an admission policy (Kyverno, or the Sigstore policy controller) can run the same check on every pod, with the same identity and issuer.
+
+A successful verification means Fulcio issued the signing certificate to a run of this workflow, in this repository, on a tag, and Rekor recorded it publicly.
+It does not mean the code the image was built from is good.
+
+`releases.yaml` runs this same verification right after signing, and the GitHub release is only published once it passes.
+
+`testing-release.yaml` does not build or push a Docker image, so there is nothing there to sign yet.
 
 ## Reporting a vulnerability
 
