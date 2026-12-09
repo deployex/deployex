@@ -50,6 +50,7 @@ defmodule Foundation.Notifications.PagerDuty do
   | `config_changed`              | `warning`          |
   | `config_change_applied`       | `info`             |
   | `pre_command_failed`          | `error`            |
+  | `release_verification_failed` | `error`            |
   | `version_ghosted`             | `error`            |
   | `pipeline_not_started`        | `error`            |
   | `deployment_rollback`         | `warning`          |
@@ -180,6 +181,9 @@ defmodule Foundation.Notifications.PagerDuty do
   defp format_summary("pre_command_failed", payload),
     do: "pre_command_failed — #{payload.sname} on #{payload.node}: #{payload.command}"
 
+  defp format_summary("release_verification_failed", payload),
+    do: "release_verification_failed — #{payload.name} on #{payload.node}: #{payload.message}"
+
   defp format_summary("version_ghosted", payload),
     do:
       "version_ghosted — #{payload.name} #{payload.version} on #{payload.node}: #{payload.reason}"
@@ -215,6 +219,7 @@ defmodule Foundation.Notifications.PagerDuty do
   defp event_severity("config_changed", _payload), do: "warning"
   defp event_severity("config_change_applied", _payload), do: "info"
   defp event_severity("pre_command_failed", _payload), do: "error"
+  defp event_severity("release_verification_failed", _payload), do: "error"
   defp event_severity("version_ghosted", _payload), do: "error"
   defp event_severity("pipeline_not_started", _payload), do: "error"
   defp event_severity("deployment_rollback", _payload), do: "warning"

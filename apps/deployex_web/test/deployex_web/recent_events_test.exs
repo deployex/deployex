@@ -39,6 +39,21 @@ defmodule DeployexWeb.RecentEventsTest do
                  })
                )
 
+      assert [
+               %{
+                 tone: :error,
+                 title: "myapp release refused",
+                 detail: "current.json.sig could not be read, the release is not signed"
+               }
+             ] =
+               RecentEvents.item(
+                 recent("release_verification_failed", %{
+                   name: "myapp",
+                   reason: :signature_not_found,
+                   message: "current.json.sig could not be read, the release is not signed"
+                 })
+               )
+
       assert [%{tone: :warning, title: "myapp-abc crash restart", detail: "2 crash restarts"}] =
                RecentEvents.item(
                  recent("crash_restart", %{sname: "myapp-abc", crash_restart_count: 2})

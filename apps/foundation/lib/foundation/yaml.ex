@@ -350,6 +350,7 @@ defmodule Foundation.Yaml do
       :monitoring,
       :certificates,
       :secrets,
+      :release_public_key,
       readiness: %Foundation.Yaml.Readiness{},
       liveness: nil,
       oban: nil
@@ -369,7 +370,8 @@ defmodule Foundation.Yaml do
             secrets: Foundation.Yaml.Secrets.t() | nil,
             readiness: Foundation.Yaml.Readiness.t(),
             liveness: Foundation.Yaml.Liveness.t() | nil,
-            oban: Foundation.Yaml.Oban.t() | nil
+            oban: Foundation.Yaml.Oban.t() | nil,
+            release_public_key: [binary()] | nil
           }
   end
 
@@ -930,8 +932,50 @@ defmodule Foundation.Yaml do
         |> check_probe_port("readiness", data)
         |> check_readiness_function(data["language"] || @default_language),
       liveness: data["liveness"] |> parse_liveness() |> check_probe_port("liveness", data),
-      oban: parse_oban(data["oban"])
+      oban: parse_oban(data["oban"]),
+      release_public_key: parse_release_public_key(data["release_public_key"])
     }
+  end
+
+  # Gates release signature/checksum verification for this application - absent, every
+  # download of this application's current.json and release tarball is trusted exactly as
+  # before. Set, both are checked, see Deployer.Release.
+  #
+  # One key, or a list of them: a release signed with any of them is accepted, so a key is
+  # rotated by listing the new one next to the old one until every release is signed with
+  # the new one. Each is the raw key in base64, or the PEM that openssl writes.
+  defp parse_release_public_key(nil), do: nil
+
+  defp parse_release_public_key(value) when is_binary(value),
+    do: [decode_release_public_key(value)]
+
+  defp parse_release_public_key([_ | _] = values),
+    do: Enum.map(values, &decode_release_public_key/1)
+
+  defp parse_release_public_key(value), do: raise_release_public_key(value)
+
+  # The DER of an Ed25519 public key is this prefix and the 32 bytes of the key
+  @ed25519_der_prefix <<0x30, 0x2A, 0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x03, 0x21, 0x00>>
+
+  defp decode_release_public_key(value) when is_binary(value) do
+    encoded =
+      value
+      |> String.split("\n", trim: true)
+      |> Enum.reject(&String.starts_with?(&1, "-----"))
+      |> Enum.map_join(&String.trim/1)
+
+    case Base.decode64(encoded) do
+      {:ok, <<key::binary-size(32)>>} -> key
+      {:ok, <<@ed25519_der_prefix, key::binary-size(32)>>} -> key
+      _ -> raise_release_public_key(value)
+    end
+  end
+
+  defp decode_release_public_key(value), do: raise_release_public_key(value)
+
+  defp raise_release_public_key(value) do
+    raise "release_public_key #{inspect(value)} not supported, expected an Ed25519 public " <>
+            "key, the 32 bytes in base64 or its PEM, or a list of them"
   end
 
   # The Oban page of the dashboard is offered only for an application that has this section
@@ -1356,6 +1400,7 @@ defmodule Foundation.Yaml do
     config_changed
     config_change_applied
     pre_command_failed
+    release_verification_failed
     version_ghosted
     pipeline_not_started
     deployment_rollback

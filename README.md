@@ -236,6 +236,23 @@ Expected JSON format for `current.json`:
 
 Each pre-command of an Elixir app runs in a shell as `bin/<monitored_app> <pre-command>`. Quote an expression that has parentheses or spaces, for example `"eval 'MyApp.Release.migrate(:all)'"`.
 
+##### Signed releases
+
+DeployEx runs what this file names, pre-commands included, so whoever can write to the bucket decides what runs. An application with a `release_public_key` in `deployex.yaml` only accepts a `current.json` signed by its pipeline, published with its signature as `current.json.sig`:
+
+```json
+{
+  "app": "myapp",
+  "env": "prod",
+  "version": "1.0.0",
+  "checksum": "9f2c4e0a...",
+  "signed_at": 1796000000,
+  "pre_commands": ["eval MyApp.Migrator.create", "eval MyApp.Migrator.migrate"]
+}
+```
+
+`app` and `env` say where the file belongs, `checksum` is the sha256 of the release tarball, and `signed_at` is when it was signed. A release that does not verify is refused, and the application goes on with the version it runs. See [Signing monitored-app releases](guides/docs/yaml/README.md#signing-monitored-app-releases), and the [`deployex/sign-release`](https://github.com/deployex/sign-release) action, which writes and signs the file in a pipeline.
+
 Once the file is captured, the deployment will start if no app is running or if the current app is running with a version that differs from the `current.json` file.
 
 #### Release package

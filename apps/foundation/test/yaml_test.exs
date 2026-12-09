@@ -43,6 +43,8 @@ defmodule Foundation.YamlTest do
   @yaml_peers_error "#{@file_paths}/deployex-peers-error.yaml"
   @yaml_shutdown "#{@file_paths}/deployex-shutdown.yaml"
   @yaml_shutdown_error "#{@file_paths}/deployex-shutdown-error.yaml"
+  @yaml_release_public_key "#{@file_paths}/deployex-release-public-key.yaml"
+  @yaml_release_public_key_error "#{@file_paths}/deployex-release-public-key-error.yaml"
   @yaml_oban "#{@file_paths}/deployex-oban.yaml"
   @yaml_oban_error "#{@file_paths}/deployex-oban-error.yaml"
   @yaml_oban_prefix_error "#{@file_paths}/deployex-oban-prefix-error.yaml"
@@ -884,6 +886,7 @@ defmodule Foundation.YamlTest do
           config_changed
           config_change_applied
           pre_command_failed
+          release_verification_failed
           version_ghosted
           pipeline_not_started
           deployment_rollback
@@ -1005,6 +1008,62 @@ defmodule Foundation.YamlTest do
         assert_raise RuntimeError,
                      ~s(shutdown_timeout_ms "30s" not supported, expected milliseconds, 0 or more),
                      fn -> Yaml.load() end
+      end
+    end
+  end
+
+  describe "release_public_key" do
+    test "is a list of keys, from one key or several, in base64 or PEM, and nil when absent" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_release_public_key end]}
+      ]) do
+        {:ok, config} = Yaml.load()
+
+        key = Base.decode64!("N8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY=")
+        second = Base.decode64!("q6mCPDIAwfYDYPSLWdLKA3bJYzJmHXMm4MdvX9nA4Zo=")
+
+        assert [
+                 %{name: "myphoenixapp", release_public_key: [^key]},
+                 # the second of the two is the PEM of the first application's key
+                 %{name: "myumbrella", release_public_key: [^second, ^key]},
+                 %{name: "myerlang", release_public_key: nil}
+               ] = config.applications
+
+        assert byte_size(key) == 32
+      end
+    end
+
+    test "rejects what is not an Ed25519 public key, alone or in a list" do
+      template = File.read!(@yaml_release_public_key_error)
+      assert template =~ ~s(release_public_key: "not-base64!!")
+
+      for {value, shown} <- [
+            {~s("not-base64!!"), ~s("not-base64!!")},
+            # 16 bytes: base64, and not a key
+            {~s("AAECAwQFBgcICQoLDA0ODw=="), ~s("AAECAwQFBgcICQoLDA0ODw==")},
+            {"42", "42"},
+            {"[]", "[]"},
+            {~s(["N8RvpCYmYm+0P40jbhrKGohv+P84Nsg82b/IrkxnPDY=", 42]), "42"}
+          ] do
+        path =
+          Path.join(
+            System.tmp_dir!(),
+            "deployex-release-public-key-#{System.unique_integer([:positive])}.yaml"
+          )
+
+        File.write!(path, String.replace(template, ~s("not-base64!!"), value))
+
+        with_mocks([
+          {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+        ]) do
+          assert_raise RuntimeError,
+                       "release_public_key #{shown} not supported, expected an Ed25519 public " <>
+                         "key, the 32 bytes in base64 or its PEM, or a list of them",
+                       fn -> Yaml.load() end
+        end
+
+        File.rm!(path)
       end
     end
   end

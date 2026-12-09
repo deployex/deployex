@@ -35,9 +35,30 @@ defmodule Deployer.Release.Local do
     File.cp(file_path, download_path)
   end
 
+  @impl true
+  def download_current_json(app_name), do: read_sibling(app_name, "current.json")
+
+  @impl true
+  def download_current_json_signature(app_name),
+    do: read_sibling(app_name, "current.json.sig")
+
   ### ==========================================================================
   ### Private functions
   ### ==========================================================================
+  defp read_sibling(app_name, file_name) do
+    file_path = "#{bucket()}/versions/#{app_name}/#{env()}/#{file_name}"
+
+    case File.read(file_path) do
+      {:ok, data} ->
+        data
+
+      reason ->
+        Logger.error("Error downloading #{file_name} for #{app_name}, reason: #{inspect(reason)}")
+
+        nil
+    end
+  end
+
   defp env, do: Application.get_env(:foundation, :env)
 
   defp bucket, do: Application.get_env(:deployer, Deployer.Release)[:bucket]

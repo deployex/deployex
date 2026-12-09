@@ -108,6 +108,132 @@ defmodule Deployer.EngineTest do
              end) =~ "No versions set yet for myelixir"
     end
 
+    test "A release that does not verify is reported when it is refused and when the reason changes" do
+      name = "myelixir"
+      language = "elixir"
+
+      ref = make_ref()
+      pid = self()
+
+      {public_key, _private_key} = :crypto.generate_key(:eddsa, :ed25519)
+      applications = Application.fetch_env!(:foundation, :applications)
+      on_exit(fn -> Application.put_env(:foundation, :applications, applications) end)
+
+      Application.put_env(:foundation, :applications, [
+        %{name: name, release_public_key: [public_key]} | applications
+      ])
+
+      Phoenix.PubSub.subscribe(
+        Foundation.PubSub,
+        Foundation.Notifications.topic("release_verification_failed")
+      )
+
+      Deployer.StatusMock
+      |> stub(:list_installed_apps, fn _name -> [] end)
+      |> stub(:current_version, fn _sname -> nil end)
+      |> expect(:set_current_version_map, 0, fn _sname, _release, _attrs -> :ok end)
+
+      Deployer.MonitorMock
+      |> expect(:start_service, 0, fn _service -> {:ok, self()} end)
+
+      # The release is read at every check. It has no signature for three of them, then one
+      # that is not a signature: two reasons, each reported at its second check in a row.
+      Deployer.ReleaseMock
+      |> stub(:download_current_json, fn ^name -> ~s({"version": "1.0.0"}) end)
+      |> stub(:download_current_json_signature, fn ^name ->
+        called = Process.get("download_current_json_signature", 0)
+        Process.put("download_current_json_signature", called + 1)
+
+        if called == 6, do: send(pid, {:handle_ref_event, ref})
+        if called < 3, do: nil, else: "not a signature"
+      end)
+      |> expect(:download_release, 0, fn _app_name, _version, _download_path -> :ok end)
+
+      log =
+        capture_log(fn ->
+          assert {:ok, _pid} =
+                   Engine.Worker.start_link(%Engine.Worker{
+                     deploy_rollback_timeout_ms: 1_000,
+                     deploy_schedule_interval_ms: 50,
+                     name: name,
+                     language: language
+                   })
+
+          assert_receive {:handle_ref_event, ^ref}, 2_000
+        end)
+
+      assert_received {"release_verification_failed",
+                       %{name: ^name, reason: :signature_not_found, message: not_signed}}
+
+      assert not_signed =~ "current.json.sig could not be read"
+
+      assert_received {"release_verification_failed",
+                       %{name: ^name, reason: :signature_malformed, node: node}}
+
+      assert node == node()
+      refute_received {"release_verification_failed", _payload}
+
+      assert length(String.split(log, "The release of myelixir was refused: ")) == 3
+    end
+
+    test "A release refused at one check and not at the next is not reported" do
+      name = "myelixir"
+      language = "elixir"
+
+      ref = make_ref()
+      pid = self()
+
+      {public_key, _private_key} = :crypto.generate_key(:eddsa, :ed25519)
+      applications = Application.fetch_env!(:foundation, :applications)
+      on_exit(fn -> Application.put_env(:foundation, :applications, applications) end)
+
+      Application.put_env(:foundation, :applications, [
+        %{name: name, release_public_key: [public_key]} | applications
+      ])
+
+      Phoenix.PubSub.subscribe(
+        Foundation.PubSub,
+        Foundation.Notifications.topic("release_verification_failed")
+      )
+
+      Deployer.StatusMock
+      |> stub(:list_installed_apps, fn _name -> [] end)
+      |> stub(:current_version, fn _sname -> nil end)
+      |> expect(:set_current_version_map, 0, fn _sname, _release, _attrs -> :ok end)
+
+      Deployer.MonitorMock
+      |> expect(:start_service, 0, fn _service -> {:ok, self()} end)
+
+      # What a check that falls between two uploads reads: never the same refusal twice
+      # in a row
+      Deployer.ReleaseMock
+      |> stub(:download_current_json, fn ^name -> ~s({"version": "1.0.0"}) end)
+      |> stub(:download_current_json_signature, fn ^name ->
+        called = Process.get("download_current_json_signature", 0)
+        Process.put("download_current_json_signature", called + 1)
+
+        if called == 6, do: send(pid, {:handle_ref_event, ref})
+        if rem(called, 2) == 0, do: nil, else: "not a signature"
+      end)
+      |> expect(:download_release, 0, fn _app_name, _version, _download_path -> :ok end)
+
+      log =
+        capture_log(fn ->
+          assert {:ok, _pid} =
+                   Engine.Worker.start_link(%Engine.Worker{
+                     deploy_rollback_timeout_ms: 1_000,
+                     deploy_schedule_interval_ms: 50,
+                     name: name,
+                     language: language
+                   })
+
+          assert_receive {:handle_ref_event, ^ref}, 2_000
+        end)
+
+      refute_received {"release_verification_failed", _payload}
+      refute log =~ "was refused"
+    end
+
     @tag :capture_log
     test "Initialization with version configured" do
       name = "myelixir"

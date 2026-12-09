@@ -25,6 +25,7 @@ defmodule Foundation.Notifications.Webhook do
             - "config_changed"
             - "config_change_applied"
             - "pre_command_failed"
+            - "release_verification_failed"
             - "version_ghosted"
             - "pipeline_not_started"
             - "deployment_rollback"
@@ -68,6 +69,7 @@ defmodule Foundation.Notifications.Webhook do
   | `config_changed`                | `node`, `changes_count`, `fields`                                                                      |
   | `config_change_applied`         | `node`, `changes_count`, `fields`                                                                      |
   | `pre_command_failed`            | `node`, `sname`, `name`, `command`, `reason`                                                           |
+  | `release_verification_failed`   | `node`, `name`, `reason`, `message`                                                                    |
   | `version_ghosted`               | `node`, `sname`, `name`, `version`, `reason`                                                           |
   | `pipeline_not_started`          | `node`, `sname`, `name`, `version`, `pipelines`                                                        |
   | `deployment_rollback`           | `node`, `sname`, `name`, `from_version`, `to_version`, `reason`                                        |
