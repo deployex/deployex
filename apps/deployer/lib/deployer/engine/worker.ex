@@ -1039,7 +1039,12 @@ defmodule Deployer.Engine.Worker do
         {:ok, :hot_upgrade} ->
           request_hot_upgrade_pre_commands(state, current_sname, new_sname, release)
 
+        # download_and_unpack/1 already provisioned new_sname's directories before it found
+        # out the release could not be used - a release that never becomes downloadable or
+        # unpackable is retried on every tick, so without this it leaks a full instance
+        # directory, forever, on every single tick
         {:error, _reason} ->
+          Catalog.cleanup(new_sname)
           state
       end
     end

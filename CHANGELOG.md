@@ -13,6 +13,7 @@
 ### Bug fixes
  * [`PULL-453`](https://github.com/deployex/deployex/pull/453) Fix the YAML guide's `log_format` entry, which claimed a monitored application's log lines carry a `service` field with `monitored_app_log_stdout` on. They do not; only DeployEx's own lines get that treatment.
  * [`PULL-461`](https://github.com/deployex/deployex/pull/461) A torn or otherwise invalid `current.json` (an interrupted save, a storage backend without read-after-write consistency) no longer crashes an application's deploy worker on every scheduled check. It is logged and treated as no version available, the same as a `current.json` that cannot be read at all.
+ * [`PULL-462`](https://github.com/deployex/deployex/pull/462) Clean up the instance directory of a release that fails to download or unpack, instead of leaking a new one on every scheduled retry.
 
 ## 1.0.0 🚀 (2026-11-29)
 
