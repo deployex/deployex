@@ -1720,6 +1720,53 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    test "A release that can never be downloaded does not leak an instance directory on every retry" do
+      name = "myelixir"
+      language = "elixir"
+
+      Deployer.StatusMock
+      |> expect(:list_installed_apps, fn _name -> [] end)
+      |> stub(:current_version, fn _sname -> nil end)
+
+      Deployer.ReleaseMock
+      |> stub(:download_version_map, fn _app_name ->
+        %{version: "2.0.0", hash: "local", pre_commands: []}
+      end)
+      |> stub(:download_release, fn _app_name, _version, _download_path -> {:error, :corrupt} end)
+
+      assert {:ok, _pid} =
+               Engine.Worker.start_link(%Engine.Worker{
+                 deploy_rollback_timeout_ms: 1_000,
+                 deploy_schedule_interval_ms: 30,
+                 name: name,
+                 language: language
+               })
+
+      # A handful of scheduled ticks against a release that never installs. Each tick's own
+      # instance directory is cleaned up synchronously right after it, so this settles back to
+      # empty quickly - sampling it once could land mid-tick and see one in flight. Without the
+      # fix every tick only ever adds one, so this would keep growing and never settle
+      settle = fn settle, attempt ->
+        case File.ls(Catalog.service_path(name)) do
+          {:ok, []} ->
+            :ok
+
+          {:error, :enoent} ->
+            :ok
+
+          _not_empty when attempt < 20 ->
+            Process.sleep(25)
+            settle.(settle, attempt + 1)
+
+          not_empty ->
+            not_empty
+        end
+      end
+
+      assert settle.(settle, 0) == :ok
+    end
+
+    @tag :capture_log
     test "A new version waits for the deployment lock, and holds it while it deploys" do
       name = "myelixir"
       from_version = "1.0.0"
