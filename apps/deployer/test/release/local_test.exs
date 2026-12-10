@@ -29,6 +29,17 @@ defmodule Deployer.Release.LocalTest do
            end) =~ "Error downloading release version for myphoenixapp, reason: {:error, :enoent}"
   end
 
+  test "download_version_map/1 does not crash on a torn/invalid current.json" do
+    bucket = Application.fetch_env!(:deployer, Deployer.Release)[:bucket]
+    dir = "#{bucket}/versions/tornapp/local"
+    File.mkdir_p!(dir)
+    File.write!("#{dir}/current.json", ~s({"version":"0.6.9","hash":"local","pre_comm))
+
+    assert capture_log(fn ->
+             assert Local.download_version_map("tornapp") == nil
+           end) =~ "Error decoding release version for tornapp, reason:"
+  end
+
   test "download_release/2 success" do
     version = "5.0.0"
     name = "myelixir"

@@ -19,6 +19,15 @@ defmodule Deployer.Release.S3Test do
     end
   end
 
+  test "download_version_map/1 does not crash on a torn/invalid body" do
+    with_mock ExAws, [],
+      request: fn _command -> {:ok, %{body: ~s({"version":"0.6.9","hash":"local","pre_comm)}} end do
+      assert capture_log(fn ->
+               assert S3.download_version_map("myphoenixapp") == nil
+             end) =~ "Error decoding release version for myphoenixapp, reason:"
+    end
+  end
+
   test "get_current_version_map/1 empty map" do
     with_mock ExAws, [], request: fn _command -> {:error, :enoent} end do
       assert capture_log(fn ->
