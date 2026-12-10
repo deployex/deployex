@@ -307,6 +307,26 @@ defmodule Foundation.Catalog do
   def relup(name, from_version, to_version), do: default().relup(name, from_version, to_version)
 
   @doc """
+  Keep the appup and jellyfish metadata of every application a hot upgrade replaced the code
+  of, between two versions.
+
+  Like the relup, these live in the release directory and are gone once older releases are
+  pruned, so a copy is kept here for the version history. The map has `from_version` and
+  `to_version`, which name it, the same key as `add_relup/2`.
+  """
+  @impl true
+  @spec add_appup(String.t(), map()) :: :ok | {:error, any()}
+  def add_appup(name, appup), do: default().add_appup(name, appup)
+
+  @doc """
+  The appup and jellyfish metadata kept for the hot upgrade of the application between two
+  versions, nil when there is none.
+  """
+  @impl true
+  @spec appup(String.t(), String.t(), String.t()) :: map() | nil
+  def appup(name, from_version, to_version), do: default().appup(name, from_version, to_version)
+
+  @doc """
   Retrieve the ghosted version history for the respective application
   """
   @impl true

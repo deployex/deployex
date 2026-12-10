@@ -29,6 +29,10 @@ defmodule DeployexWeb.AgentApi.NodeController do
     with {:ok, relup} <- Apps.deployex_relup(from_version, to_version), do: json(conn, relup)
   end
 
+  def appup(conn, %{"from_version" => from_version, "to_version" => to_version}) do
+    with {:ok, appup} <- Apps.deployex_appup(from_version, to_version), do: json(conn, appup)
+  end
+
   defp deployex do
     with {:ok, monitoring} <- Status.monitoring(),
          %Status{} = deployex <- Enum.find(monitoring, &(&1.name == "deployex")) do

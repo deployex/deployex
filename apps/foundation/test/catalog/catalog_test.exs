@@ -127,6 +127,99 @@ defmodule Foundation.CatalogTest do
     end
   end
 
+  describe "appups" do
+    defp appup(from_version, to_version) do
+      %{
+        from_version: from_version,
+        to_version: to_version,
+        inserted_at: ~N[2026-11-23 10:00:00],
+        apps: [
+          %{
+            app: "myapp",
+            vsn: to_version,
+            appup: "{\"#{to_version}\",[{\"#{from_version}\",[]}],[]}.\n",
+            jellyfish: %{name: "myapp", type: "project", from: from_version, to: to_version}
+          }
+        ]
+      }
+    end
+
+    test "add_appup/2 keeps the appup of an upgrade, appup/3 reads it back", %{name: name} do
+      assert Catalog.appup(name, "1.0.0", "1.1.0") == nil
+
+      assert :ok = Catalog.add_appup(name, appup("1.0.0", "1.1.0"))
+      assert :ok = Catalog.add_appup(name, appup("1.1.0", "1.2.0-9cad9cd+build.5"))
+
+      assert Catalog.appup(name, "1.0.0", "1.1.0") == appup("1.0.0", "1.1.0")
+
+      assert %{to_version: "1.2.0-9cad9cd+build.5"} =
+               Catalog.appup(name, "1.1.0", "1.2.0-9cad9cd+build.5")
+
+      # The same two versions on another instance are the same upgrade
+      assert :ok = Catalog.add_appup(name, %{appup("1.0.0", "1.1.0") | apps: []})
+      assert %{apps: []} = Catalog.appup(name, "1.0.0", "1.1.0")
+    end
+
+    test "a version that is not a plain file name is neither written nor read", %{name: name} do
+      for version <- ["../../etc/passwd", "1.0.0/..", "..", "", "1.0 0", "1.1.0\n", nil] do
+        assert Catalog.add_appup(name, appup("1.0.0", version)) == {:error, :invalid_appup_name}
+        assert Catalog.add_appup(name, appup(version, "1.1.0")) == {:error, :invalid_appup_name}
+        assert Catalog.appup(name, "1.0.0", version) == nil
+        assert Catalog.appup(name, version, "1.1.0") == nil
+      end
+
+      assert Catalog.appup("../#{name}", "1.0.0", "1.1.0") == nil
+    end
+
+    test "a kept file that cannot be read back reads as no appup", %{name: name} do
+      assert :ok = Catalog.add_appup(name, appup("1.0.0", "1.1.0"))
+
+      path =
+        Path.join([
+          Application.fetch_env!(:foundation, :var_path),
+          "storage",
+          name,
+          "deployex",
+          "appup",
+          "1.0.0_to_1.1.0.appup"
+        ])
+
+      # What a write that was cut short leaves
+      File.write!(path, "not a term")
+
+      assert Catalog.appup(name, "1.0.0", "1.1.0") == nil
+
+      # Nothing but the appups is left in the directory, a write goes through a file of its own
+      assert :ok = Catalog.add_appup(name, appup("1.0.0", "1.1.0"))
+      assert File.ls!(Path.dirname(path)) == ["1.0.0_to_1.1.0.appup"]
+      assert Catalog.appup(name, "1.0.0", "1.1.0") == appup("1.0.0", "1.1.0")
+    end
+
+    test "add_appup/2 keeps the newest 20 appups of an application", %{name: name} do
+      for patch <- 1..23 do
+        assert :ok = Catalog.add_appup(name, appup("1.0.#{patch - 1}", "1.0.#{patch}"))
+
+        # The file times have a resolution of a second, so each appup is given its own
+        path =
+          Path.join([
+            Application.fetch_env!(:foundation, :var_path),
+            "storage",
+            name,
+            "deployex",
+            "appup",
+            "1.0.#{patch - 1}_to_1.0.#{patch}.appup"
+          ])
+
+        File.touch!(path, 1_700_000_000 + patch)
+      end
+
+      assert Catalog.appup(name, "1.0.0", "1.0.1") == nil
+      assert Catalog.appup(name, "1.0.2", "1.0.3") == nil
+      assert %{to_version: "1.0.4"} = Catalog.appup(name, "1.0.3", "1.0.4")
+      assert %{to_version: "1.0.23"} = Catalog.appup(name, "1.0.22", "1.0.23")
+    end
+  end
+
   test "ghosted_versions/0", %{name: name} do
     assert [] == Catalog.ghosted_versions(name)
   end

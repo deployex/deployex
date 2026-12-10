@@ -384,6 +384,58 @@ defmodule Foundation.Catalog.Local do
     :ok
   end
 
+  # The newest appup/jellyfish records kept per application. One is written per hot upgrade
+  # attempt, same lifetime as a relup
+  @appups_kept 20
+
+  @impl true
+  def add_appup(name, %{from_version: from_version, to_version: to_version} = appup) do
+    # Written beside the file and then renamed, so a write that is cut short never leaves
+    # half an appup record under the name that is read
+    with {:ok, file} <- appup_file(name, from_version, to_version),
+         :ok <- File.mkdir_p(Path.dirname(file)),
+         :ok <- File.write("#{file}.tmp", :erlang.term_to_binary(appup)),
+         :ok <- File.rename("#{file}.tmp", file) do
+      prune_appups(name)
+    end
+  end
+
+  @impl true
+  def appup(name, from_version, to_version) do
+    with {:ok, file} <- appup_file(name, from_version, to_version),
+         {:ok, data} <- File.read(file) do
+      Plug.Crypto.non_executable_binary_to_term(data)
+    else
+      _no_appup -> nil
+    end
+  rescue
+    # A file that is not a term, which reads as no appup rather than failing the page or the
+    # request that asked for it
+    ArgumentError -> nil
+  end
+
+  # The versions end up in a file name, and reach here from a request too
+  defp appup_file(name, from_version, to_version) do
+    if Enum.all?([name, from_version, to_version], &file_name_part?/1) do
+      {:ok, "#{appup_path(name)}/#{from_version}_to_#{to_version}.appup"}
+    else
+      {:error, :invalid_appup_name}
+    end
+  end
+
+  defp prune_appups(name) do
+    path = appup_path(name)
+
+    path
+    |> File.ls!()
+    |> Enum.map(&"#{path}/#{&1}")
+    |> Enum.sort_by(&File.stat!(&1, time: :posix).mtime, :desc)
+    |> Enum.drop(@appups_kept)
+    |> Enum.each(&File.rm/1)
+
+    :ok
+  end
+
   @impl true
   def ghosted_versions(name) do
     name
@@ -498,6 +550,10 @@ defmodule Foundation.Catalog.Local do
   # version never ran setup_new_app/1 with it
   defp relup_path(name),
     do: "#{var_path()}/storage/#{name}/deployex/relup"
+
+  # Created when the first appup record is kept, same as relup_path/1
+  defp appup_path(name),
+    do: "#{var_path()}/storage/#{name}/deployex/appup"
 
   defp insert_by_timestamp(path, data) do
     file = "#{System.os_time(:microsecond)}.term"

@@ -213,7 +213,8 @@ defmodule DeployexWeb.VersionsLive do
   attr :relup, :map, required: true
 
   # What a hot upgrade did, under the row it was opened from: the steps the node ran with what
-  # each one means, then the outcome, or the relup itself as text to copy
+  # each one means, then the outcome, the relup itself as text to copy, or the appup and
+  # jellyfish metadata of every application it replaced the code of
   defp relup_panel(assigns) do
     ~H"""
     <div
@@ -227,9 +228,17 @@ defmodule DeployexWeb.VersionsLive do
           Relup · {@relup.from} → {@relup.to}
         </h3>
         <div class="flex flex-wrap items-center gap-3">
-          <div :if={@relup.kept} class="dx-seg2" role="group" aria-label="Show the relup as">
+          <div
+            :if={@relup.kept || @relup.appup}
+            class="dx-seg2"
+            role="group"
+            aria-label="Show the relup as"
+          >
             <button
-              :for={{view, label} <- [steps: "Steps", original: "Original file"]}
+              :for={
+                {view, label} <-
+                  [steps: "Steps", original: "Original file", appup: "Appup files"]
+              }
               id={"relup-view-#{view}"}
               type="button"
               aria-pressed={to_string(@relup.view == view)}
@@ -250,7 +259,10 @@ defmodule DeployexWeb.VersionsLive do
         </div>
       </div>
 
-      <p :if={is_nil(@relup.kept)} class="dx-muted mt-3 text-[0.875rem]">
+      <p
+        :if={is_nil(@relup.kept) && @relup.view in [:steps, :original]}
+        class="dx-muted mt-3 text-[0.875rem]"
+      >
         DeployEx has no relup for this hot upgrade. It keeps the newest ones of each application, and
         none from before it started keeping them.
       </p>
@@ -311,6 +323,40 @@ defmodule DeployexWeb.VersionsLive do
           class="dx-mono mt-3 max-h-[520px] overflow-auto rounded border border-(--dx-base-300) bg-(--dx-base-100) p-3 text-[0.75rem]"
         >{@relup.kept.text}</pre>
       </div>
+
+      <div :if={@relup.view == :appup}>
+        <p :if={is_nil(@relup.appup)} class="dx-muted mt-3 text-[0.875rem]">
+          DeployEx has no appup for this hot upgrade. It keeps the newest ones of each
+          application, and none from before it started keeping them.
+        </p>
+        <div :if={@relup.appup} class="mt-3 flex flex-col gap-4">
+          <div
+            :for={app <- Enum.sort_by(@relup.appup.apps, & &1.app)}
+            class="flex flex-col gap-2"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-[0.875rem]">
+                <b class="dx-mono">{app.app} {app.vsn}</b>
+                <span class="dx-muted">
+                  · {app.jellyfish.type} · {app.jellyfish.from} → {app.jellyfish.to}
+                </span>
+              </p>
+              <button
+                id={"appup-copy-#{app.app}"}
+                type="button"
+                class="dx-btn min-h-8 text-[0.8125rem]"
+                phx-click={JS.dispatch("dx:copy-text", detail: %{from: "#appup-text-#{app.app}"})}
+              >
+                Copy
+              </button>
+            </div>
+            <pre
+              id={"appup-text-#{app.app}"}
+              class="dx-mono max-h-[520px] overflow-auto rounded border border-(--dx-base-300) bg-(--dx-base-100) p-3 text-[0.75rem]"
+            >{app.appup}</pre>
+          </div>
+        </div>
+      </div>
     </div>
     """
   end
@@ -345,8 +391,8 @@ defmodule DeployexWeb.VersionsLive do
 
   def handle_event("pick", _params, socket), do: {:noreply, socket}
 
-  # The relup is read when it is asked for, it can be tens of kilobytes. It opens under the
-  # row that asked, and the link of an open one closes it
+  # The relup and the appups are read when they are asked for, each can be tens of kilobytes.
+  # They open under the row that asked, and the link of an open one closes it
   def handle_event("relup", %{"sname" => sname, "from" => from, "to" => to}, socket) do
     %{name: name, relup: open} = socket.assigns
 
@@ -354,14 +400,21 @@ defmodule DeployexWeb.VersionsLive do
       if match?(%{sname: ^sname, from: ^from, to: ^to}, open) do
         nil
       else
-        %{sname: sname, from: from, to: to, view: :steps, kept: Catalog.relup(name, from, to)}
+        %{
+          sname: sname,
+          from: from,
+          to: to,
+          view: :steps,
+          kept: Catalog.relup(name, from, to),
+          appup: Catalog.appup(name, from, to)
+        }
       end
 
     {:noreply, assign(socket, :relup, relup)}
   end
 
   def handle_event("relup_view", %{"view" => view}, %{assigns: %{relup: %{} = relup}} = socket)
-      when view in ["steps", "original"] do
+      when view in ["steps", "original", "appup"] do
     {:noreply, assign(socket, :relup, %{relup | view: String.to_existing_atom(view)})}
   end
 

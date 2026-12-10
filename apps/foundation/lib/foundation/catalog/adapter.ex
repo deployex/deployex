@@ -26,6 +26,8 @@ defmodule Foundation.Catalog.Adapter do
   @callback add_version(map()) :: :ok
   @callback add_relup(String.t(), map()) :: :ok | {:error, any()}
   @callback relup(String.t(), String.t(), String.t()) :: map() | nil
+  @callback add_appup(String.t(), map()) :: :ok | {:error, any()}
+  @callback appup(String.t(), String.t(), String.t()) :: map() | nil
   @callback ghosted_versions(String.t()) :: list()
   @callback add_ghosted_version(map()) :: {:ok, list()}
   @callback remove_ghosted_version(String.t(), String.t()) :: {:ok, list()}

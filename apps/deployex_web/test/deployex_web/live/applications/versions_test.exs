@@ -132,6 +132,27 @@ defmodule DeployexWeb.Applications.VersionsTest do
         inserted_at: ~N[2026-10-28 12:14:00]
       })
 
+    :ok =
+      Foundation.Catalog.add_appup(@name, %{
+        from_version: "1.4.1",
+        to_version: "1.4.2",
+        inserted_at: ~N[2026-10-28 12:14:00],
+        apps: [
+          %{
+            app: "finch",
+            vsn: "0.25.0",
+            appup: "{\"0.25.0\",[{\"1.4.1\",[]}],[]}.\n",
+            jellyfish: %{name: "finch", type: "dependency", from: "0.24.0", to: "0.25.0"}
+          },
+          %{
+            app: "myphoenixapp",
+            vsn: "1.4.2",
+            appup: "{\"1.4.2\",[{\"1.4.1\",[]}],[]}.\n",
+            jellyfish: %{name: "myphoenixapp", type: "project", from: "1.4.1", to: "1.4.2"}
+          }
+        ]
+      })
+
     on_exit(fn ->
       File.rm_rf(
         Path.join([
@@ -140,6 +161,16 @@ defmodule DeployexWeb.Applications.VersionsTest do
           @name,
           "deployex",
           "relup"
+        ])
+      )
+
+      File.rm_rf(
+        Path.join([
+          Application.fetch_env!(:foundation, :var_path),
+          "storage",
+          @name,
+          "deployex",
+          "appup"
         ])
       )
     end)
@@ -200,6 +231,19 @@ defmodule DeployexWeb.Applications.VersionsTest do
 
     assert view |> element("#relup-view-steps") |> render_click() =~ "Outcome"
 
+    # The appup and jellyfish metadata of every application the upgrade replaced, one at a
+    # time
+    html = view |> element("#relup-view-appup") |> render_click()
+    assert html =~ "finch 0.25.0"
+    assert html =~ "dependency · 0.24.0 → 0.25.0"
+    assert html =~ "myphoenixapp 1.4.2"
+    assert html =~ "project · 1.4.1 → 1.4.2"
+
+    assert view |> element("#appup-text-finch") |> render() =~ "0.25.0"
+    assert view |> element("#appup-text-myphoenixapp") |> render() =~ "1.4.2"
+    assert has_element?(view, "#appup-copy-finch")
+    assert has_element?(view, "#appup-copy-myphoenixapp")
+
     refute view |> element("#relup-close") |> render_click() =~ "Relup ·"
 
     # The link of an open relup closes it too
@@ -218,6 +262,91 @@ defmodule DeployexWeb.Applications.VersionsTest do
     assert html =~ "Relup · 1.4.1 → 1.4.2"
     assert html =~ "DeployEx has no relup for this hot upgrade"
     refute has_element?(view, "#relup-text")
+  end
+
+  @tag :capture_log
+  test "a hot upgrade with a relup but no appup says so under the Appup files view", %{
+    conn: conn
+  } do
+    stub_status(config())
+
+    :ok =
+      Foundation.Catalog.add_relup(@name, %{
+        from_version: "1.4.1",
+        to_version: "1.4.2",
+        summary: %{
+          applications: [],
+          modules: 0,
+          updated: [],
+          removed: [],
+          applies: [],
+          runtime_config: false,
+          restart_emulator: false,
+          instructions: 0
+        },
+        text: "{\"1.4.2\",[{\"1.4.1\",[],[]}],[]}.\n",
+        inserted_at: ~N[2026-10-28 12:14:00]
+      })
+
+    on_exit(fn ->
+      File.rm_rf(
+        Path.join([
+          Application.fetch_env!(:foundation, :var_path),
+          "storage",
+          @name,
+          "deployex",
+          "relup"
+        ])
+      )
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/applications/#{@name}/versions")
+
+    view |> element(~s(button[phx-click="relup"])) |> render_click()
+
+    html = view |> element("#relup-view-appup") |> render_click()
+    assert html =~ "DeployEx has no appup for this hot upgrade"
+  end
+
+  @tag :capture_log
+  test "a hot upgrade with an appup but no relup does not say the relup is missing under the Appup files view",
+       %{conn: conn} do
+    stub_status(config())
+
+    :ok =
+      Foundation.Catalog.add_appup(@name, %{
+        from_version: "1.4.1",
+        to_version: "1.4.2",
+        inserted_at: ~N[2026-10-28 12:14:00],
+        apps: [
+          %{
+            app: "finch",
+            vsn: "0.25.0",
+            appup: "{\"0.25.0\",[{\"1.4.1\",[]}],[]}.\n",
+            jellyfish: %{name: "finch", type: "dependency", from: "0.24.0", to: "0.25.0"}
+          }
+        ]
+      })
+
+    on_exit(fn ->
+      File.rm_rf(
+        Path.join([
+          Application.fetch_env!(:foundation, :var_path),
+          "storage",
+          @name,
+          "deployex",
+          "appup"
+        ])
+      )
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/applications/#{@name}/versions")
+
+    view |> element(~s(button[phx-click="relup"])) |> render_click()
+
+    html = view |> element("#relup-view-appup") |> render_click()
+    refute html =~ "DeployEx has no relup for this hot upgrade"
+    assert html =~ "finch 0.25.0"
   end
 
   @tag :capture_log
