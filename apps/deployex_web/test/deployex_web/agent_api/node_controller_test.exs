@@ -222,7 +222,7 @@ defmodule DeployexWeb.AgentApi.NodeControllerTest do
                      "type" => "project",
                      "from" => "1.2.2",
                      "to" => "1.2.3",
-                     "raw" => "{\"name\":\"deployer\"" <> _
+                     "raw" => ~s({"name":"deployer") <> _
                    }
                  }
                ]

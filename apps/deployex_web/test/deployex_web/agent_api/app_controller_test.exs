@@ -293,7 +293,7 @@ defmodule DeployexWeb.AgentApi.AppControllerTest do
                      "type" => "project",
                      "from" => "4.5.5",
                      "to" => "4.5.6",
-                     "raw" => "{\"name\":\"test_app\"" <> _
+                     "raw" => ~s({"name":"test_app") <> _
                    }
                  }
                ]
