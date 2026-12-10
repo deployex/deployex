@@ -5,6 +5,8 @@ defmodule Deployer.Release.S3 do
 
   @behaviour Deployer.Release.Adapter
 
+  alias Deployer.Release.Adapter
+
   require Logger
 
   ### ==========================================================================
@@ -20,7 +22,7 @@ defmodule Deployer.Release.S3 do
     |> ExAws.request()
     |> case do
       {:ok, %{body: body}} ->
-        Jason.decode!(body)
+        Adapter.decode_version_map(body, app_name)
 
       reason ->
         Logger.error(

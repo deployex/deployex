@@ -41,6 +41,22 @@ defmodule Deployer.Release.AzureStorageTest do
     end
   end
 
+  test "download_version_map/1 does not crash on a torn/invalid body" do
+    with_mocks([
+      {Finch, [],
+       [
+         build: fn :get, _url, _headers -> %{} end,
+         request: fn _data, _module ->
+           {:ok, %Finch.Response{status: 200, body: ~s({"version":"0.6.9","pre_comm)}}
+         end
+       ]}
+    ]) do
+      assert capture_log(fn ->
+               assert AzureStorage.download_version_map("myphoenixapp") == nil
+             end) =~ "Error decoding release version for myphoenixapp, reason:"
+    end
+  end
+
   test "download_version_map/1 error status" do
     with_mocks([
       {Finch, [],
