@@ -334,13 +334,15 @@ defmodule DeployexWeb.VersionsLive do
             :for={app <- Enum.sort_by(@relup.appup.apps, & &1.app)}
             class="flex flex-col gap-2"
           >
+            <p class="text-[0.875rem]">
+              <b class="dx-mono">{app.app} {app.vsn}</b>
+              <span class="dx-muted">
+                · {app.jellyfish.type} · {app.jellyfish.from} → {app.jellyfish.to}
+              </span>
+            </p>
+
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <p class="text-[0.875rem]">
-                <b class="dx-mono">{app.app} {app.vsn}</b>
-                <span class="dx-muted">
-                  · {app.jellyfish.type} · {app.jellyfish.from} → {app.jellyfish.to}
-                </span>
-              </p>
+              <p class="dx-muted text-[0.8125rem]">{app.app}.appup</p>
               <button
                 id={"appup-copy-#{app.app}"}
                 type="button"
@@ -354,6 +356,22 @@ defmodule DeployexWeb.VersionsLive do
               id={"appup-text-#{app.app}"}
               class="dx-mono max-h-[520px] overflow-auto rounded border border-(--dx-base-300) bg-(--dx-base-100) p-3 text-[0.75rem]"
             >{app.appup}</pre>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="dx-muted text-[0.8125rem]">jellyfish.json</p>
+              <button
+                id={"jellyfish-copy-#{app.app}"}
+                type="button"
+                class="dx-btn min-h-8 text-[0.8125rem]"
+                phx-click={JS.dispatch("dx:copy-text", detail: %{from: "#jellyfish-text-#{app.app}"})}
+              >
+                Copy
+              </button>
+            </div>
+            <pre
+              id={"jellyfish-text-#{app.app}"}
+              class="dx-mono max-h-[520px] overflow-auto rounded border border-(--dx-base-300) bg-(--dx-base-100) p-3 text-[0.75rem]"
+            >{app.jellyfish.raw}</pre>
           </div>
         </div>
       </div>

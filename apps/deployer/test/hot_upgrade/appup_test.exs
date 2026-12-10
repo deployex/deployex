@@ -94,13 +94,37 @@ defmodule Deployer.HotUpgrade.AppupTest do
                app: "finch",
                vsn: "0.25.0",
                appup: "{\"0.25.0\",[{\"0.1.0\",[]}],[]}.\n",
-               jellyfish: %{name: "finch", type: "dependency", from: "0.24.0", to: "0.25.0"}
+               jellyfish: %{
+                 name: "finch",
+                 type: "dependency",
+                 from: "0.24.0",
+                 to: "0.25.0",
+                 raw:
+                   Jason.encode!(%{
+                     "name" => "finch",
+                     "type" => "dependency",
+                     "from" => "0.24.0",
+                     "to" => "0.25.0"
+                   })
+               }
              },
              %{
                app: "myelixir",
                vsn: "0.2.0",
                appup: "{\"0.2.0\",[{\"0.1.0\",[]}],[]}.\n",
-               jellyfish: %{name: "myelixir", type: "project", from: "0.1.0", to: "0.2.0"}
+               jellyfish: %{
+                 name: "myelixir",
+                 type: "project",
+                 from: "0.1.0",
+                 to: "0.2.0",
+                 raw:
+                   Jason.encode!(%{
+                     "name" => "myelixir",
+                     "type" => "project",
+                     "from" => "0.1.0",
+                     "to" => "0.2.0"
+                   })
+               }
              }
            ]
   end

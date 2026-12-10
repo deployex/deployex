@@ -106,7 +106,13 @@ defmodule DeployexWeb.AgentApi.NodeControllerTest do
             app: "deployer",
             vsn: "1.2.3",
             appup: "{\"1.2.3\",[{\"1.2.2\",[]}],[]}.\n",
-            jellyfish: %{name: "deployer", type: "project", from: "1.2.2", to: "1.2.3"}
+            jellyfish: %{
+              name: "deployer",
+              type: "project",
+              from: "1.2.2",
+              to: "1.2.3",
+              raw: ~s({"name":"deployer","type":"project","from":"1.2.2","to":"1.2.3"})
+            }
           }
         ]
       }
@@ -215,7 +221,8 @@ defmodule DeployexWeb.AgentApi.NodeControllerTest do
                      "name" => "deployer",
                      "type" => "project",
                      "from" => "1.2.2",
-                     "to" => "1.2.3"
+                     "to" => "1.2.3",
+                     "raw" => "{\"name\":\"deployer\"" <> _
                    }
                  }
                ]

@@ -75,25 +75,26 @@ defmodule Deployer.HotUpgrade.Appup do
 
   defp app_entry(current_path, app, vsn) do
     ebin = "#{current_path}/lib/#{app}-#{vsn}/ebin"
+    jellyfish_file = "#{ebin}/jellyfish.json"
 
-    case File.read("#{ebin}/#{app}.appup") do
-      {:ok, appup} ->
-        jellyfish = Jellyfish.decode_jellyfish_file("#{ebin}/jellyfish.json")
+    with {:ok, appup} <- File.read("#{ebin}/#{app}.appup"),
+         {:ok, jellyfish_raw} <- File.read(jellyfish_file) do
+      jellyfish = Jellyfish.decode_jellyfish_file(jellyfish_file)
 
-        %{
-          app: app,
-          vsn: vsn,
-          appup: appup,
-          jellyfish: %{
-            name: jellyfish.name,
-            type: jellyfish.type,
-            from: jellyfish.from,
-            to: jellyfish.to
-          }
+      %{
+        app: app,
+        vsn: vsn,
+        appup: appup,
+        jellyfish: %{
+          name: jellyfish.name,
+          type: jellyfish.type,
+          from: jellyfish.from,
+          to: jellyfish.to,
+          raw: jellyfish_raw
         }
-
-      {:error, reason} ->
-        not_kept_app(app, vsn, reason)
+      }
+    else
+      {:error, reason} -> not_kept_app(app, vsn, reason)
     end
   rescue
     error -> not_kept_app(app, vsn, error)

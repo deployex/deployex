@@ -142,13 +142,25 @@ defmodule DeployexWeb.Applications.VersionsTest do
             app: "finch",
             vsn: "0.25.0",
             appup: "{\"0.25.0\",[{\"1.4.1\",[]}],[]}.\n",
-            jellyfish: %{name: "finch", type: "dependency", from: "0.24.0", to: "0.25.0"}
+            jellyfish: %{
+              name: "finch",
+              type: "dependency",
+              from: "0.24.0",
+              to: "0.25.0",
+              raw: ~s({"name":"finch","type":"dependency","from":"0.24.0","to":"0.25.0"})
+            }
           },
           %{
             app: "myphoenixapp",
             vsn: "1.4.2",
             appup: "{\"1.4.2\",[{\"1.4.1\",[]}],[]}.\n",
-            jellyfish: %{name: "myphoenixapp", type: "project", from: "1.4.1", to: "1.4.2"}
+            jellyfish: %{
+              name: "myphoenixapp",
+              type: "project",
+              from: "1.4.1",
+              to: "1.4.2",
+              raw: ~s({"name":"myphoenixapp","type":"project","from":"1.4.1","to":"1.4.2"})
+            }
           }
         ]
       })
@@ -244,6 +256,12 @@ defmodule DeployexWeb.Applications.VersionsTest do
     assert has_element?(view, "#appup-copy-finch")
     assert has_element?(view, "#appup-copy-myphoenixapp")
 
+    # The jellyfish.json of each application, next to its appup
+    assert view |> element("#jellyfish-text-finch") |> render() =~ "dependency"
+    assert view |> element("#jellyfish-text-myphoenixapp") |> render() =~ "project"
+    assert has_element?(view, "#jellyfish-copy-finch")
+    assert has_element?(view, "#jellyfish-copy-myphoenixapp")
+
     refute view |> element("#relup-close") |> render_click() =~ "Relup ·"
 
     # The link of an open relup closes it too
@@ -323,7 +341,13 @@ defmodule DeployexWeb.Applications.VersionsTest do
             app: "finch",
             vsn: "0.25.0",
             appup: "{\"0.25.0\",[{\"1.4.1\",[]}],[]}.\n",
-            jellyfish: %{name: "finch", type: "dependency", from: "0.24.0", to: "0.25.0"}
+            jellyfish: %{
+              name: "finch",
+              type: "dependency",
+              from: "0.24.0",
+              to: "0.25.0",
+              raw: ~s({"name":"finch","type":"dependency","from":"0.24.0","to":"0.25.0"})
+            }
           }
         ]
       })

@@ -248,7 +248,13 @@ defmodule DeployexWeb.AgentApi.AppControllerTest do
             app: "test_app",
             vsn: "4.5.6",
             appup: "{\"4.5.6\",[{\"4.5.5\",[]}],[]}.\n",
-            jellyfish: %{name: "test_app", type: "project", from: "4.5.5", to: "4.5.6"}
+            jellyfish: %{
+              name: "test_app",
+              type: "project",
+              from: "4.5.5",
+              to: "4.5.6",
+              raw: ~s({"name":"test_app","type":"project","from":"4.5.5","to":"4.5.6"})
+            }
           }
         ]
       }
@@ -286,7 +292,8 @@ defmodule DeployexWeb.AgentApi.AppControllerTest do
                      "name" => "test_app",
                      "type" => "project",
                      "from" => "4.5.5",
-                     "to" => "4.5.6"
+                     "to" => "4.5.6",
+                     "raw" => "{\"name\":\"test_app\"" <> _
                    }
                  }
                ]
