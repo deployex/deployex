@@ -12,6 +12,7 @@
 
 ### Bug fixes
  * [`PULL-453`](https://github.com/deployex/deployex/pull/453) Fix the YAML guide's `log_format` entry, which claimed a monitored application's log lines carry a `service` field with `monitored_app_log_stdout` on. They do not; only DeployEx's own lines get that treatment.
+ * [`PULL-462`](https://github.com/deployex/deployex/pull/462) Clean up the instance directory of a release that fails to download or unpack, instead of leaking a new one on every scheduled retry.
 
 ## 1.0.0 🚀 (2026-11-29)
 
