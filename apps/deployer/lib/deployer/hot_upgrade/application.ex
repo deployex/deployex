@@ -117,6 +117,7 @@ defmodule Deployer.HotUpgrade.Application do
   # The run of each application, now or the last one, for a page that opens in the middle of it
   @progress_table :deployer_hot_upgrade_progress
 
+  alias Deployer.HotUpgrade.Appup
   alias Deployer.HotUpgrade.Check
   alias Deployer.HotUpgrade.Execute
   alias Deployer.HotUpgrade.Jellyfish
@@ -306,7 +307,8 @@ defmodule Deployer.HotUpgrade.Application do
          # Added last, so the jobs are paused before and resumed after everything else
          :ok <- Jobs.add_to_relup(data) do
       # What is on disk now is what install_release/2 runs, so this is the one to keep
-      Relup.save(data)
+      :ok = Relup.save(data)
+      Appup.save(data)
     end
   end
 

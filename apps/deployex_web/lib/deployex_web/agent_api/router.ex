@@ -26,10 +26,12 @@ defmodule DeployexWeb.AgentApi.Router do
     get "/node", NodeController, :show
     get "/node/versions", NodeController, :versions
     get "/node/relups/:from_version/:to_version", NodeController, :relup
+    get "/node/appups/:from_version/:to_version", NodeController, :appup
     get "/apps", AppController, :index
     get "/apps/:name", AppController, :show
     get "/apps/:name/versions", AppController, :versions
     get "/apps/:name/relups/:from_version/:to_version", AppController, :relup
+    get "/apps/:name/appups/:from_version/:to_version", AppController, :appup
     get "/apps/:name/ghosted", AppController, :ghosted
     get "/apps/:name/logs", LogController, :index
   end

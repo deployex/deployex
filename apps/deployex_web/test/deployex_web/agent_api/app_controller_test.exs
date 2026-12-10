@@ -237,6 +237,85 @@ defmodule DeployexWeb.AgentApi.AppControllerTest do
     end
   end
 
+  describe "GET /v1/apps/:name/appups/:from_version/:to_version" do
+    setup do
+      appup = %{
+        from_version: "4.5.5",
+        to_version: "4.5.6",
+        inserted_at: ~N[2026-11-23 10:00:00],
+        apps: [
+          %{
+            app: "test_app",
+            vsn: "4.5.6",
+            appup: "{\"4.5.6\",[{\"4.5.5\",[]}],[]}.\n",
+            jellyfish: %{
+              name: "test_app",
+              type: "project",
+              from: "4.5.5",
+              to: "4.5.6",
+              raw: ~s({"name":"test_app","type":"project","from":"4.5.5","to":"4.5.6"})
+            }
+          }
+        ]
+      }
+
+      :ok = Foundation.Catalog.add_appup("test_app", appup)
+
+      on_exit(fn ->
+        File.rm_rf(
+          Path.join([
+            Application.fetch_env!(:foundation, :var_path),
+            "storage",
+            "test_app",
+            "deployex",
+            "appup"
+          ])
+        )
+      end)
+
+      :ok
+    end
+
+    test "returns the appup and jellyfish metadata kept for a hot upgrade", %{conn: conn} do
+      stub_status()
+
+      assert %{
+               "from_version" => "4.5.5",
+               "to_version" => "4.5.6",
+               "inserted_at" => "2026-11-23T10:00:00Z",
+               "apps" => [
+                 %{
+                   "app" => "test_app",
+                   "vsn" => "4.5.6",
+                   "appup" => "{\"4.5.6\"" <> _script,
+                   "jellyfish" => %{
+                     "name" => "test_app",
+                     "type" => "project",
+                     "from" => "4.5.5",
+                     "to" => "4.5.6",
+                     "raw" => ~s({"name":"test_app") <> _
+                   }
+                 }
+               ]
+             } = conn |> get("/v1/apps/test_app/appups/4.5.5/4.5.6") |> json_response(200)
+    end
+
+    test "returns 404 for an upgrade that has no appup, or a version that is not one", %{
+      conn: conn
+    } do
+      stub_status()
+
+      assert conn |> get("/v1/apps/test_app/appups/4.5.4/4.5.5") |> json_response(404)
+      assert conn |> get("/v1/apps/test_app/appups/..%2F..%2Fetc/4.5.6") |> json_response(404)
+    end
+
+    test "returns 404 before any catalog read for an unknown name", %{conn: conn} do
+      stub_status()
+
+      assert conn |> get("/v1/apps/..%2Ftest_app/appups/4.5.5/4.5.6") |> json_response(404)
+    end
+  end
+
   describe "GET /v1/apps/:name/ghosted" do
     test "returns the ghosted versions", %{conn: conn} do
       stub_status()

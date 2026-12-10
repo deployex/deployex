@@ -205,7 +205,7 @@ defmodule Deployer.Installer.DeployexShTest do
 
     @run_self_update ~S"""
     for name in fetch_release_file verify_checksum_signature self_update_installer; do
-      eval "$(sed -n "/^${name}() {\$/,/^}\$/p" "${INSTALLER}")"
+      eval "$(sed -n '/^'"${name}"'() {$/,/^}$/p' "${INSTALLER}")"
     done
     aws_region=""
     self_update_installer "https://releases.example/1.0.2" "${SCRIPT}" 2>"${ERR}"

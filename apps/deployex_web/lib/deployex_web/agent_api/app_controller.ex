@@ -21,6 +21,10 @@ defmodule DeployexWeb.AgentApi.AppController do
     with {:ok, relup} <- Apps.relup(name, from_version, to_version), do: json(conn, relup)
   end
 
+  def appup(conn, %{"name" => name, "from_version" => from_version, "to_version" => to_version}) do
+    with {:ok, appup} <- Apps.appup(name, from_version, to_version), do: json(conn, appup)
+  end
+
   def ghosted(conn, %{"name" => name}) do
     with {:ok, ghosted} <- Apps.ghosted(name), do: json(conn, %{ghosted_versions: ghosted})
   end

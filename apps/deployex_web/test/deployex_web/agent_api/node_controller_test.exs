@@ -97,6 +97,28 @@ defmodule DeployexWeb.AgentApi.NodeControllerTest do
 
       :ok = Foundation.Catalog.add_relup("deployex", relup)
 
+      appup = %{
+        from_version: "1.2.2",
+        to_version: "1.2.3",
+        inserted_at: ~N[2026-11-23 10:00:00],
+        apps: [
+          %{
+            app: "deployer",
+            vsn: "1.2.3",
+            appup: "{\"1.2.3\",[{\"1.2.2\",[]}],[]}.\n",
+            jellyfish: %{
+              name: "deployer",
+              type: "project",
+              from: "1.2.2",
+              to: "1.2.3",
+              raw: ~s({"name":"deployer","type":"project","from":"1.2.2","to":"1.2.3"})
+            }
+          }
+        ]
+      }
+
+      :ok = Foundation.Catalog.add_appup("deployex", appup)
+
       on_exit(fn ->
         File.rm_rf(
           Path.join([
@@ -105,6 +127,16 @@ defmodule DeployexWeb.AgentApi.NodeControllerTest do
             "deployex",
             "deployex",
             "relup"
+          ])
+        )
+
+        File.rm_rf(
+          Path.join([
+            Application.fetch_env!(:foundation, :var_path),
+            "storage",
+            "deployex",
+            "deployex",
+            "appup"
           ])
         )
       end)
@@ -171,6 +203,36 @@ defmodule DeployexWeb.AgentApi.NodeControllerTest do
          %{conn: conn} do
       assert conn |> get("/v1/node/relups/1.2.1/1.2.2") |> json_response(404)
       assert conn |> get("/v1/node/relups/..%2F..%2Fetc/1.2.3") |> json_response(404)
+    end
+
+    test "GET /v1/node/appups/:from_version/:to_version returns the appup that was kept", %{
+      conn: conn
+    } do
+      assert %{
+               "from_version" => "1.2.2",
+               "to_version" => "1.2.3",
+               "inserted_at" => "2026-11-23T10:00:00Z",
+               "apps" => [
+                 %{
+                   "app" => "deployer",
+                   "vsn" => "1.2.3",
+                   "appup" => "{\"1.2.3\"" <> _script,
+                   "jellyfish" => %{
+                     "name" => "deployer",
+                     "type" => "project",
+                     "from" => "1.2.2",
+                     "to" => "1.2.3",
+                     "raw" => ~s({"name":"deployer") <> _
+                   }
+                 }
+               ]
+             } = conn |> get("/v1/node/appups/1.2.2/1.2.3") |> json_response(200)
+    end
+
+    test "GET /v1/node/appups returns 404 for an upgrade that has no appup, or a version that is not one",
+         %{conn: conn} do
+      assert conn |> get("/v1/node/appups/1.2.1/1.2.2") |> json_response(404)
+      assert conn |> get("/v1/node/appups/..%2F..%2Fetc/1.2.3") |> json_response(404)
     end
   end
 end

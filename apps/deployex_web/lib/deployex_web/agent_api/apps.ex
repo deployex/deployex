@@ -46,6 +46,16 @@ defmodule DeployexWeb.AgentApi.Apps do
     with {:ok, _app} <- find(name), do: kept_relup(name, from_version, to_version)
   end
 
+  @doc """
+  The appup and jellyfish metadata DeployEx kept for every application the hot upgrade of the
+  app between two versions replaced the code of.
+  """
+  @spec appup(name :: String.t(), from_version :: String.t(), to_version :: String.t()) ::
+          {:ok, map()} | {:error, :not_found | :unavailable}
+  def appup(name, from_version, to_version) do
+    with {:ok, _app} <- find(name), do: kept_appup(name, from_version, to_version)
+  end
+
   @deployex "deployex"
 
   @doc """
@@ -63,6 +73,31 @@ defmodule DeployexWeb.AgentApi.Apps do
           {:ok, map()} | {:error, :not_found}
   def deployex_relup(from_version, to_version),
     do: kept_relup(@deployex, from_version, to_version)
+
+  @doc """
+  The appup and jellyfish metadata DeployEx kept for a hot upgrade of itself between two
+  versions.
+  """
+  @spec deployex_appup(from_version :: String.t(), to_version :: String.t()) ::
+          {:ok, map()} | {:error, :not_found}
+  def deployex_appup(from_version, to_version),
+    do: kept_appup(@deployex, from_version, to_version)
+
+  defp kept_appup(name, from_version, to_version) do
+    case Catalog.appup(name, from_version, to_version) do
+      nil ->
+        {:error, :not_found}
+
+      appup ->
+        {:ok,
+         %{
+           from_version: appup.from_version,
+           to_version: appup.to_version,
+           inserted_at: utc(appup.inserted_at),
+           apps: appup.apps
+         }}
+    end
+  end
 
   defp kept_relup(name, from_version, to_version) do
     case Catalog.relup(name, from_version, to_version) do
