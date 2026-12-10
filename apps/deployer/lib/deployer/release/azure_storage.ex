@@ -5,6 +5,8 @@ defmodule Deployer.Release.AzureStorage do
 
   @behaviour Deployer.Release.Adapter
 
+  alias Deployer.Release.Adapter
+
   require Logger
 
   @api_version "2021-08-06"
@@ -35,7 +37,7 @@ defmodule Deployer.Release.AzureStorage do
 
     case get(path) do
       {:ok, %Finch.Response{body: body}} ->
-        Jason.decode!(body)
+        Adapter.decode_version_map(body, app_name)
 
       reason ->
         Logger.error(

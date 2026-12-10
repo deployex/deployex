@@ -5,6 +5,8 @@ defmodule Deployer.Release.Local do
 
   @behaviour Deployer.Release.Adapter
 
+  alias Deployer.Release.Adapter
+
   require Logger
 
   ### ==========================================================================
@@ -17,7 +19,7 @@ defmodule Deployer.Release.Local do
 
     case File.read(file_path) do
       {:ok, data} ->
-        Jason.decode!(data)
+        Adapter.decode_version_map(data, app_name)
 
       reason ->
         Logger.error(

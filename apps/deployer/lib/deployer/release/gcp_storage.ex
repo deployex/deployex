@@ -5,6 +5,8 @@ defmodule Deployer.Release.GcpStorage do
 
   @behaviour Deployer.Release.Adapter
 
+  alias Deployer.Release.Adapter
+
   require Logger
 
   ### ==========================================================================
@@ -17,7 +19,7 @@ defmodule Deployer.Release.GcpStorage do
 
     case get(path) do
       {:ok, %Finch.Response{body: body}} ->
-        Jason.decode!(body)
+        Adapter.decode_version_map(body, app_name)
 
       reason ->
         Logger.error(
