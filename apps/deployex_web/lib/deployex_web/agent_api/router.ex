@@ -1,6 +1,8 @@
 defmodule DeployexWeb.AgentApi.Router do
   use DeployexWeb, :router
 
+  import Observer.Web.Router, only: [observer_api: 2]
+
   pipeline :read do
     plug :accepts, ["json"]
     plug DeployexWeb.AgentApi.Auth, scope: "read"
@@ -34,6 +36,15 @@ defmodule DeployexWeb.AgentApi.Router do
     get "/apps/:name/appups/:from_version/:to_version", AppController, :appup
     get "/apps/:name/ghosted", AppController, :ghosted
     get "/apps/:name/logs", LogController, :index
+  end
+
+  # Observer Web's JSON API, for every node this DeployEx sees. The read scope lets a token
+  # in, and its other scopes decide what it may do there, see ObserverResolver. A trace and
+  # the load of a crash dump are a POST, which Observer Web refuses without the operate scope
+  scope "/v1" do
+    pipe_through :read
+
+    observer_api("/observer", resolver: DeployexWeb.AgentApi.ObserverResolver)
   end
 
   scope "/v1", DeployexWeb.AgentApi do

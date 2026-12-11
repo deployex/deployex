@@ -11,8 +11,13 @@ info:
     `/v1/socket`) is not representable in OpenAPI and stays documented in
     [README.md](README.md#event-stream).
 
-    Every path needs a bearer token in the `Authorization` header. A token has one or both
-    scopes, `read` and `operate`; `operate` does not include `read`. See
+    Observer Web's JSON API is also served under `/v1/observer`, with the `read` scope. It has
+    its own OpenAPI document and is not repeated here, see
+    [README.md](README.md#observer-web).
+
+    Every path needs a bearer token in the `Authorization` header. A token has the scopes
+    `read` and `operate`, or one of them; `operate` does not include `read`. A third scope,
+    `inspect`, only counts under `/v1/observer`. See
     [README.md](README.md#turn-it-on) for how tokens are made and configured. The API is off by
     default (`agent_api.enabled: false`).
   license:
@@ -506,7 +511,7 @@ components:
       description: |
         Send as `Authorization: Bearer <token>`. DeployEx keeps only the SHA-256 hash of each
         token, matched against the `DEPLOYEX_API_TOKENS` secret. Each entry carries a name and
-        one or both scopes, `read` and `operate`.
+        one or more scopes: `read`, `operate` and `inspect`.
 
   parameters:
     AppName:

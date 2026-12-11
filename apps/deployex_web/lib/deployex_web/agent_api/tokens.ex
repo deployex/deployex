@@ -5,12 +5,13 @@ defmodule DeployexWeb.AgentApi.Tokens do
   The secret is a comma-separated list of `name:scopes:sha256` entries, with the
   scopes joined by `+` and the hex SHA-256 of the token, for example
   `ci:read:9f86d081...,ops:read+operate:2c26b46b...`. DeployEx keeps only the hashes.
-  `operate` does not include `read`.
+  `operate` does not include `read`. `inspect` only counts under `/v1/observer`, see
+  `DeployexWeb.AgentApi.ObserverResolver`.
   """
 
   require Logger
 
-  @scopes ["read", "operate"]
+  @scopes ["read", "operate", "inspect"]
 
   @type t :: %{name: String.t(), scopes: [String.t()], hash: binary()}
 

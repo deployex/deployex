@@ -25,7 +25,8 @@ reads the API from its schema instead of this guide.
    ci:read:9f86d081...,ops:read+operate:2c26b46b...
    ```
 
-   Each entry is `name:scopes:sha256`. Join the scopes with `+`. The scopes are `read` and `operate` (see [Operate](#operate)).
+   Each entry is `name:scopes:sha256`. Join the scopes with `+`. The scopes are `read`, `operate` (see [Operate](#operate)) and
+   `inspect` (see [Observer Web](#observer-web)).
    `operate` does not include `read`, so a token that reads and operates lists `read+operate`. DeployEx ignores an entry that
    it cannot parse, and logs its position, not its value.
 
@@ -52,7 +53,8 @@ each change of the secret.
 
 Keep the port off public load balancers. Allow it only from the hosts that call it, for example with a security group rule.
 Set `certfile` and `keyfile` when the traffic leaves the private network. The HTTP resources and the `apps` topic never
-return the app env, a secret or the pre_commands of a version. The `events` topic sends the payloads that the webhook adapter
+return the app env, a secret or the pre_commands of a version. The one exception is a token with the `inspect` scope under
+`/v1/observer`, which reads what a process holds (see [Observer Web](#observer-web)). The `events` topic sends the payloads that the webhook adapter
 gets. The logs are what the apps write to stdout and stderr, so a `read` token sees all that an app logs.
 
 ## HTTP
@@ -141,6 +143,43 @@ Agent API operate: token=ci from=10.0.1.20 action="POST /v1/apps/myphoenixapp/re
 
 A call with the `operate` scope that DeployEx cannot read gets no audit line: `400` for a body that is not JSON, `413` for
 a body over 4 KB, and `406` for an `Accept` header without JSON.
+
+## Observer Web
+
+The [JSON API of Observer Web](https://github.com/deployex/observer_web/blob/main/guides/openapi.yaml) is served under
+`/v1/observer`, for DeployEx itself and every monitored app it is connected to: the processes of a node, its ETS and Mnesia
+tables, its network, logs, metrics, running applications and their supervision trees, the crash dumps under `var_path`, and
+a bounded trace of one function. Each resource is described in that document; `GET /v1/observer` lists the nodes.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://10.0.1.12:5002/v1/observer/processes?node=myphoenixapp-kxp3wq@ip-10-0-1-12
+```
+
+Every path needs the `read` scope. The other scopes of the token decide what it may do there:
+
+| Scope | Adds |
+|---|---|
+| `read` | Every `GET`: the shape of a node, never what a process holds |
+| `operate` | What puts work on a node: `POST /v1/observer/trace`, and loading a crash dump |
+| `inspect` | What shows the data a process holds: the arguments of a traced call (`tool=display`), and the state, messages and stack of a process in a crash dump |
+
+Give `inspect` only to a client that would be allowed a remote console on the node. Process state, the arguments of a call and
+a crash dump can hold credentials, tokens and the data of users. A token that traces with arguments lists
+`read+operate+inspect`.
+
+The [observer-web-mcp](https://github.com/deployex/observer-web-mcp) server turns these resources into MCP tools. Point it
+at the mount with the token:
+
+```json
+{
+  "env": {
+    "OBSERVER_WEB_API_URL": "http://10.0.1.12:5002/v1/observer",
+    "OBSERVER_WEB_API_AUTH_HEADER": "Bearer <token>"
+  }
+}
+```
+
+A trace and the load of a crash dump are not written to the audit log of [Operate](#operate).
 
 ## Event stream
 

@@ -23,7 +23,9 @@ defmodule DeployexWeb.AgentApi.Auth do
     with {:ok, token} <- bearer_token(conn),
          {:ok, entry} <- Tokens.authenticate(token) do
       if Tokens.allows?(entry, scope) do
-        assign(conn, :api_token_name, entry.name)
+        conn
+        |> assign(:api_token_name, entry.name)
+        |> assign(:api_token_scopes, entry.scopes)
       else
         if scope == "operate", do: audit_forbidden(conn, entry.name)
         halt_with(conn, 403, "Forbidden")
