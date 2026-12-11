@@ -143,6 +143,12 @@ config :swoosh, :api_client, false
 # Print only warnings and errors during test
 config :logger, level: :info
 
+# Phoenix's own per-request/channel/socket logging (phoenix_endpoint_start/stop, JOINED,
+# CONNECTED and the like) is a separate instrumentation layer from :logger's level above -
+# silence it here instead of raising that level, which would also hide app code's own :info
+# messages from capture_log/1 (it respects the configured level, not just its own handler).
+config :phoenix, :logger, false
+
 # Initialize plugs at runtime for faster test compilation
 config :phoenix, :plug_init_mode, :runtime
 

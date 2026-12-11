@@ -1,6 +1,10 @@
 defmodule Deployer.MonitorTest do
   use ExUnit.Case, async: false
 
+  # Monitor logs warnings for cases this suite exercises deliberately (e.g. a gone monitor) -
+  # expected, but noisy.
+  @moduletag :capture_log
+
   import Mox
   import Mock
   import ExUnit.CaptureLog

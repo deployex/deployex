@@ -156,7 +156,9 @@ defmodule DeployexWeb.ObanTest do
 
       capture_log(fn ->
         assert {:ok, %{instance: instance} = target} = Targets.ensure_started("away")
-        on_exit(fn -> Task.start(fn -> Targets.stop(target) end) end)
+        # Synchronous: left to retry in the background, it logs each attempt for as long
+        # as the next test takes, same as Targets.stop/1's own doc says of a live target.
+        on_exit(fn -> capture_log(fn -> Targets.stop(target) end) end)
 
         pid = Oban.whereis(instance)
         assert is_pid(pid)
@@ -186,7 +188,9 @@ defmodule DeployexWeb.ObanTest do
 
       capture_log(fn ->
         assert {:ok, %{instance: instance} = target} = Targets.ensure_started("moved")
-        on_exit(fn -> Task.start(fn -> Targets.stop(target) end) end)
+        # Synchronous: left to retry in the background, it logs each attempt for as long
+        # as the next test takes, same as Targets.stop/1's own doc says of a live target.
+        on_exit(fn -> capture_log(fn -> Targets.stop(target) end) end)
         pid = Oban.whereis(instance)
 
         put_applications([

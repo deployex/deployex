@@ -94,7 +94,9 @@ defmodule Foundation.ConfigProvider.Secrets.DirectoryTest do
       write(dir, "RELEASE_COOKIE", "x")
       write(dir, "DEPLOYEX_SECRET_KEY_BASE", "y")
 
-      assert Directory.application_env(dir) == {:ok, [{"DATABASE_URL", "ecto://db"}]}
+      capture_log(fn ->
+        assert Directory.application_env(dir) == {:ok, [{"DATABASE_URL", "ecto://db"}]}
+      end)
     end
 
     test "returns the error of a directory that cannot be read" do

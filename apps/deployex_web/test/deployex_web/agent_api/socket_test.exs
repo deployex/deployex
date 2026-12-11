@@ -1,6 +1,10 @@
 defmodule DeployexWeb.AgentApi.SocketTest do
   use DeployexWeb.AgentApiCase
 
+  # A rejected cross-origin upgrade logs at error as Phoenix's own check_origin behavior -
+  # expected, but noisy.
+  @moduletag :capture_log
+
   alias DeployexWeb.AgentApi.Socket
 
   setup do
