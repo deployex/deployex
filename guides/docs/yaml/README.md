@@ -261,6 +261,11 @@ applications:
       # port_key: "PORT"               # http only, required, must be a key in replica_ports
       # path: "/ready"                 # http only, required, must start with /
 
+    # Crash Dump Configuration (optional with defaults)
+    crash_dump:
+      enabled: true                    # Write a crash dump under var_path when the VM crashes (default: true)
+      keep: 3                          # Crash dumps kept for the application, the most recent ones (default: 3, minimum: 1)
+
     # Liveness Configuration (optional, disabled by default)
     liveness:
       type: "otp"                      # otp or http (default: otp)
@@ -744,6 +749,7 @@ If the secret is missing when the `auth` section is applied, DeployEx logs a war
 - `replica_ports` - Port configuration for replicas
 - `env` - Environment variables
 - `readiness` - When a started application counts as ready, which is when the previous version stops. Applied on the next deployment. See [Application Readiness](#application-readiness)
+- `crash_dump` - Whether an instance writes a crash dump and how many are kept. Applied at the next start of an instance. See [Crash Dumps](#crash-dumps)
 - `secrets` - Where the application's secrets are read from. Applied on the next deployment, an instance that already runs keeps the secrets it was started with. See [Secrets from 1Password](#secrets-from-1password)
 
 `liveness`, `oban` and `release_public_key` are not on this list yet: a change to them only takes effect after DeployEx itself restarts, it is not picked up by the runtime upgrade watcher. See [Application Liveness](#application-liveness), [Application Oban](#application-oban) and [Signing monitored-app releases](#signing-monitored-app-releases).
@@ -849,6 +855,31 @@ These fields require a **full DeployEx restart**:
 - `log_path` - DeployEx logs directory
 - `monitored_app_log_path` - Monitored apps logs directory
 - `monitored_app_log_stdout` - Also writes what the applications print to the output of DeployEx itself, without a prefix and one whole line at a time: their stdout to its stdout and their stderr to its stderr. For DeployEx in a container, where the logs are collected from the output of the main process. The files and the logs of the dashboard stay as they are
+
+#### Crash Dumps
+
+Every monitored application instance is started with `ERL_CRASH_DUMP` pointed at `#{var_path}/crash_dumps/<sname>.dump`. Without it a crash dump goes to the working directory of the process, which in a container is not writable, and is lost.
+
+- **One file per instance.** The file is named by the `sname`, so the dump of one instance never overwrites the dump of another. An instance that crashes again keeps its `sname` and overwrites its own dump: of a crash loop, only the last dump stays.
+- **Three dumps per application.** A full deployment starts a new `sname` and leaves the dump of the previous one where it is. At every start of an instance DeployEx removes the dumps of its application except the most recent ones: three, or the `keep` of its `crash_dump` section. Copy a dump elsewhere to keep it for longer.
+- **Size.** A dump is about as large as what the node held when it crashed, and the node is only restarted once it is written. `var_path` needs room for `keep` of them per application, next to the releases it already holds.
+- **Reading one.** The Crashdump page of Observer Web, under its "More" menu in the dashboard, lists the dumps of this directory and loads the one you pick. Only an admin reaches that page. `kubectl cp` gets a dump out of a container, and the same page opens a file through its upload.
+- **A dump holds secrets.** Everything the application had in memory is in it: its secret key, the database URL with its password, tokens, the data of its users. It is written with mode `640`, to a volume that survives a restart of the pod. Treat the directory, and a dump copied out of it, as you treat the secrets of the application.
+
+An application that must not leave its memory on disk turns the dump off:
+
+```yaml
+applications:
+  - name: "myphoenixapp"
+    crash_dump:
+      enabled: false
+```
+
+Its instances are then started with `ERL_CRASH_DUMP_SECONDS=0`, and the VM writes no dump at all when it crashes. Dumps written before stay in the directory until they are removed by hand.
+
+`ERL_CRASH_DUMP` is read when the OS process of the application boots. Every start by DeployEx, a restart after a crash included, is a new OS process and gets it. The same goes for a change of `crash_dump`: an instance keeps what it was started with across a hot upgrade, until its next full deployment or restart.
+
+DeployEx's own crash dumps are not covered by this: `ERL_CRASH_DUMP` is set only for the applications it monitors.
 
 ### How Runtime Upgrades Work
 

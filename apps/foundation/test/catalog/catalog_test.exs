@@ -30,6 +30,63 @@ defmodule Foundation.CatalogTest do
     refute File.dir?("#{log_path}/deployex")
   end
 
+  test "setup_all_apps/0 lets Observer Web list the crash dumps directory" do
+    assert :ok = Catalog.setup_all_apps()
+
+    dir = Path.dirname(Catalog.crash_dump_path("any-1"))
+
+    assert File.dir?(dir)
+    assert Application.get_env(:observer_web, :crashdump_dirs) == [dir]
+  end
+
+  describe "prune_crash_dumps/2" do
+    # A dump of each sname, the first one the oldest
+    defp write_dumps(snames) do
+      for {sname, index} <- Enum.with_index(snames) do
+        path = Catalog.crash_dump_path(sname)
+        File.write!(path, "dump")
+        File.touch!(path, 1_700_000_000 + index)
+        path
+      end
+    end
+
+    test "keeps the three most recent dumps of the application", %{name: name} do
+      [oldest, older | recent] = write_dumps(for n <- 1..5, do: "#{name}-abc#{n}")
+
+      assert :ok = Catalog.prune_crash_dumps(name, 3)
+
+      refute File.exists?(oldest)
+      refute File.exists?(older)
+      assert Enum.all?(recent, &File.exists?/1)
+    end
+
+    test "keeps as many as it is asked to", %{name: name} do
+      dumps = write_dumps(for n <- 1..3, do: "#{name}-abc#{n}")
+
+      assert :ok = Catalog.prune_crash_dumps(name, 1)
+
+      assert [false, false, true] == Enum.map(dumps, &File.exists?/1)
+    end
+
+    test "leaves the dumps of other applications alone", %{name: name} do
+      # An application whose name starts with the name of this one, and an unrelated file
+      others = write_dumps(for n <- 1..4, do: "#{name}-web-abc#{n}")
+      unrelated = Path.join(Path.dirname(hd(others)), "#{name}-notes.txt")
+      File.write!(unrelated, "kept")
+      mine = write_dumps(for n <- 1..2, do: "#{name}-abc#{n}")
+
+      assert :ok = Catalog.prune_crash_dumps(name, 3)
+
+      assert Enum.all?(others ++ mine ++ [unrelated], &File.exists?/1)
+    end
+
+    test "does nothing without the directory", %{name: name} do
+      File.rm_rf!(Path.dirname(Catalog.crash_dump_path("any-1")))
+
+      assert :ok = Catalog.prune_crash_dumps(name, 3)
+    end
+  end
+
   test "versions/2", %{name: name} do
     assert Catalog.versions(name, []) == []
   end
