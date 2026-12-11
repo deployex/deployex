@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DeployEx Agent API
-  version: "1.0"
+  version: "1.0.0"
   description: |
     The HTTP resources of the DeployEx Agent API: read a host's monitored apps, their version
     history and relups, and operate them (restart, clear ghosted versions, set mode) without the
