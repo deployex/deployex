@@ -134,6 +134,35 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
 
+  /v1/node/appups/{from_version}/{to_version}:
+    get:
+      tags: [node]
+      summary: The appups DeployEx kept for a hot upgrade of itself
+      description: Requires a token with the `read` scope.
+      operationId: getNodeAppup
+      parameters:
+        - $ref: "#/components/parameters/FromVersion"
+        - $ref: "#/components/parameters/ToVersion"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appup"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No appup was kept for that pair of versions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
   /v1/apps:
     get:
       tags: [apps]
@@ -237,6 +266,38 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           description: The app is not found, or no relup was kept for that pair of versions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /v1/apps/{name}/appups/{from_version}/{to_version}:
+    get:
+      tags: [apps]
+      summary: The appups DeployEx kept for a hot upgrade of one app
+      description: >
+        Requires a token with the `read` scope. Where the relup shows the steps the node ran,
+        this shows the appup of each application they were built from.
+      operationId: getAppAppup
+      parameters:
+        - $ref: "#/components/parameters/AppName"
+        - $ref: "#/components/parameters/FromVersion"
+        - $ref: "#/components/parameters/ToVersion"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appup"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The app is not found, or no appup was kept for that pair of versions
           content:
             application/json:
               schema:
@@ -738,6 +799,51 @@ components:
         meaning:
           type: string
 
+    Appup:
+      type: object
+      required: [from_version, to_version, inserted_at, apps]
+      properties:
+        from_version:
+          type: string
+        to_version:
+          type: string
+        inserted_at:
+          type: string
+          format: date-time
+        apps:
+          type: array
+          description: >
+            One entry for every OTP application the upgrade replaced the code of: the app and
+            the dependencies that changed. An application whose appup or jellyfish.json could
+            not be read is left out.
+          items:
+            type: object
+            required: [app, vsn, appup, jellyfish]
+            properties:
+              app:
+                type: string
+                example: myphoenixapp
+              vsn:
+                type: string
+                description: The version of the application the upgrade moved to.
+              appup:
+                type: string
+                description: The appup script, as it was on disk right before the upgrade.
+              jellyfish:
+                type: object
+                description: What Jellyfish recorded when it wrote the appup.
+                properties:
+                  name:
+                    type: string
+                  type:
+                    type: string
+                  from:
+                    type: string
+                  to:
+                    type: string
+                  raw:
+                    type: string
+                    description: The jellyfish.json file itself.
     Relup:
       type: object
       required: [from_version, to_version, inserted_at, summary, steps, relup]
