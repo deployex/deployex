@@ -44,6 +44,8 @@ defmodule Foundation.YamlTest do
   @yaml_peers_error "#{@file_paths}/deployex-peers-error.yaml"
   @yaml_shutdown "#{@file_paths}/deployex-shutdown.yaml"
   @yaml_shutdown_error "#{@file_paths}/deployex-shutdown-error.yaml"
+  @yaml_crash_dump "#{@file_paths}/deployex-crash-dump.yaml"
+  @yaml_crash_dump_error "#{@file_paths}/deployex-crash-dump-error.yaml"
   @yaml_release_public_key "#{@file_paths}/deployex-release-public-key.yaml"
   @yaml_release_public_key_error "#{@file_paths}/deployex-release-public-key-error.yaml"
   @yaml_oban "#{@file_paths}/deployex-oban.yaml"
@@ -1008,6 +1010,48 @@ defmodule Foundation.YamlTest do
       ]) do
         assert_raise RuntimeError,
                      ~s(shutdown_timeout_ms "30s" not supported, expected milliseconds, 0 or more),
+                     fn -> Yaml.load() end
+      end
+    end
+  end
+
+  describe "crash_dump" do
+    test "parses whether a dump is written and how many are kept" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_crash_dump end]}
+      ]) do
+        {:ok, config} = Yaml.load()
+
+        assert [
+                 %Yaml.CrashDump{enabled: false, keep: 3},
+                 %Yaml.CrashDump{enabled: true, keep: 10}
+               ] == Enum.map(config.applications, & &1.crash_dump)
+      end
+    end
+
+    test "is enabled and keeps three dumps when absent" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_aws_default end]}
+      ]) do
+        {:ok, config} = Yaml.load()
+        assert config.applications != []
+
+        assert Enum.all?(
+                 config.applications,
+                 &(&1.crash_dump == %Yaml.CrashDump{enabled: true, keep: 3})
+               )
+      end
+    end
+
+    test "rejects keeping no dump at all" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_crash_dump_error end]}
+      ]) do
+        assert_raise RuntimeError,
+                     "crash_dump keep 0 not supported, expected a number, 1 or more",
                      fn -> Yaml.load() end
       end
     end

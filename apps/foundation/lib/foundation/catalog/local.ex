@@ -95,6 +95,12 @@ defmodule Foundation.Catalog.Local do
 
   @impl true
   def setup_all_apps do
+    # One shared directory for the crash dumps of the monitored applications. Observer Web
+    # only lists dumps from the directories it is given, so the dashboard shows them on its
+    # Crashdump page without a copy out of the host
+    File.mkdir_p!(crash_dump_dir())
+    Application.put_env(:observer_web, :crashdump_dirs, [crash_dump_dir()])
+
     # Applications
     Enum.each(applications(), fn %{name: name} -> setup_new_app(name) end)
     # Deployex
@@ -244,6 +250,39 @@ defmodule Foundation.Catalog.Local do
 
       _ ->
         nil
+    end
+  end
+
+  # One flat directory for the crash dumps of every monitored app, named by sname, which
+  # alone already tells them apart
+  @impl true
+  def crash_dump_path(sname), do: "#{crash_dump_dir()}/#{sname}.dump"
+
+  # A dump is as large as what the node held, and a full deployment starts a new sname, which
+  # leaves the dump of the previous one behind: only the newest of each application stay.
+  # The suffix of an sname has no dash, so "myapp" does not match the dumps of "myapp-web"
+  @impl true
+  def prune_crash_dumps(name, keep) do
+    dir = crash_dump_dir()
+    dump? = &Regex.match?(~r/^#{Regex.escape(name)}-[0-9a-z]+\.dump$/, &1)
+
+    with {:ok, files} <- File.ls(dir) do
+      files
+      |> Enum.filter(dump?)
+      |> Enum.map(&"#{dir}/#{&1}")
+      |> Enum.sort_by(&dump_mtime/1, :desc)
+      |> Enum.drop(keep)
+      |> Enum.each(&File.rm/1)
+    end
+
+    :ok
+  end
+
+  # A dump removed by hand between the listing and here sorts last
+  defp dump_mtime(path) do
+    case File.stat(path, time: :posix) do
+      {:ok, %File.Stat{mtime: mtime}} -> mtime
+      {:error, _reason} -> 0
     end
   end
 
@@ -529,6 +568,7 @@ defmodule Foundation.Catalog.Local do
   ### Private functions
   ### ==========================================================================
   defp var_path, do: Application.fetch_env!(:foundation, :var_path)
+  defp crash_dump_dir, do: "#{var_path()}/crash_dumps"
   defp log_path, do: Application.fetch_env!(:foundation, :monitored_app_log_path)
 
   defp config_path(name),

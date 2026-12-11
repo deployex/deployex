@@ -440,6 +440,23 @@ defmodule Sentinel.Config.Watcher do
     end
   end
 
+  # An application loaded by a version without crash_dump reads as the default. An instance
+  # that already runs keeps the variables it was started with until its next start
+  defp add_crash_dump_changes(acc, old_app, new_app, strategy) do
+    old_crash_dump = Map.get(old_app, :crash_dump) || %Foundation.Yaml.CrashDump{}
+    new_crash_dump = Map.get(new_app, :crash_dump) || %Foundation.Yaml.CrashDump{}
+
+    if old_crash_dump == new_crash_dump do
+      acc
+    else
+      Map.put(acc, :crash_dump, %{
+        old: old_crash_dump,
+        new: new_crash_dump,
+        apply_strategy: strategy
+      })
+    end
+  end
+
   # An application loaded by a version without secrets reads as having none. An instance
   # that already runs keeps the secrets it was started with until its next deployment
   defp add_secrets_changes(acc, old_app, new_app, strategy) do
@@ -525,6 +542,7 @@ defmodule Sentinel.Config.Watcher do
     |> add_replica_ports_changes(old_app, new_app, :full_deploy)
     |> add_env_changes(old_app, new_app, :next_deploy)
     |> add_readiness_changes(old_app, new_app, :next_deploy)
+    |> add_crash_dump_changes(old_app, new_app, :next_deploy)
     |> add_secrets_changes(old_app, new_app, :next_deploy)
     |> add_monitoring_changes(old_app, new_app, :immediate)
     |> add_certificates_changes(old_app, new_app, :immediate)

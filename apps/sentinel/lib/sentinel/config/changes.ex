@@ -32,6 +32,12 @@ defmodule Sentinel.Config.Changes do
           apply_strategy: apply_strategy()
         }
 
+  @type crash_dump_change :: %{
+          old: Foundation.Yaml.CrashDump.t(),
+          new: Foundation.Yaml.CrashDump.t(),
+          apply_strategy: apply_strategy()
+        }
+
   @type secrets_change :: %{
           old: Foundation.Yaml.Secrets.t() | nil,
           new: Foundation.Yaml.Secrets.t() | nil,
@@ -47,6 +53,7 @@ defmodule Sentinel.Config.Changes do
           optional(:replica_ports) => list_change(),
           optional(:env) => list_change(),
           optional(:readiness) => readiness_change(),
+          optional(:crash_dump) => crash_dump_change(),
           optional(:secrets) => secrets_change(),
           optional(:monitoring) => list_change(),
           optional(:certificates) => certificate_change()
