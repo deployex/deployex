@@ -1,6 +1,6 @@
 # CHANGELOG (1.0.X)
 
-## 1.0.1 ()
+## 1.0.1 🚀 (2026-12-11)
 
 ### Backwards incompatible changes
 
@@ -8,13 +8,31 @@
 
 ### Enhancements
 
+ * [`PULL-433`](https://github.com/deployex/deployex/pull/433) Add an Azure Blob Storage release adapter, alongside the existing S3, GCP Storage and local adapters
  * [`PULL-440`](https://github.com/deployex/deployex/pull/440) Warn, once per application per config load, when it has no `readiness` section. The default (`type: otp`) only checks that the application booted, not that it can answer a request - a release that boots but answers every request with an error is promoted anyway, since nothing catches that without an explicit `http` or function readiness check.
+ * [`PULL-454`](https://github.com/deployex/deployex/pull/454) Sign release artifacts with Ed25519, and have `deployex.sh` verify the signature of `checksum.txt` against a pinned public key before trusting any hash it contains
+ * [`PULL-456`](https://github.com/deployex/deployex/pull/456) Verify a monitored application's release and `current.json` against its own Ed25519 public key, with the new `release_public_key` entry in `deployex.yaml`
+ * [`PULL-459`](https://github.com/deployex/deployex/pull/459) Sign the published multi-arch `ghcr.io` image with cosign, keyless via GitHub's OIDC token through Sigstore
+ * [`PULL-464`](https://github.com/deployex/deployex/pull/464) Keep the `.appup` and `jellyfish.json` of every hot upgrade next to its relup, so the audit trail includes what code actually shipped, not just what the relup script did to it
  * [`PULL-465`](https://github.com/deployex/deployex/pull/465) Every monitored application now starts with `ERL_CRASH_DUMP` pointed at its own path under `var_path`, named by its sname. Without it a crash dump silently failed to write at all in a container, where the process's default working directory is not writable. The three most recent dumps of each application are kept, and the Crashdump page of Observer Web lists them in the dashboard. The new `crash_dump` section of an application sets how many are kept (`keep`) and turns the dump off (`enabled: false`), for an application that must not leave its memory on disk.
+ * [`PULL-467`](https://github.com/deployex/deployex/pull/467) Serve Observer Web's JSON API under `/v1/observer` of the Agent API, for DeployEx and every monitored application, with a new `inspect` scope for what a traced call or a crash dump's process holds
+ * [`PULL-469`](https://github.com/deployex/deployex/pull/469) Give DeployEx's own crash dump a path too: `ERL_CRASH_DUMP` on a host's systemd service and in a container's entrypoint, next to the one `PULL-465` gave each monitored application
+ * [`PULL-473`](https://github.com/deployex/deployex/pull/473) Bump `observer_web` to 1.4.0, `oban_web` and `swoosh` to their latest patch releases, and OTP to 29.2
 
 ### Bug fixes
+ * [`PULL-427`](https://github.com/deployex/deployex/pull/427) Scope the release job's artifact download to the files it actually publishes, instead of every artifact in the run, one of which failing a flaky download broke the release even though every build had succeeded
+ * [`PULL-432`](https://github.com/deployex/deployex/pull/432) Pin the Docker builder image to the OTP 28 release toolchain. It had drifted from `devops/releases/otp-28/.tool-versions`, so a hot upgrade into the published `ghcr.io` image was refused for running a different ERTS patch
+ * [`PULL-434`](https://github.com/deployex/deployex/pull/434) `GcpStorage` downloads a release under its download path, not to it, matching the `S3` adapter - the GCP adapter failed every deploy with `{:error, :enotdir}`
+ * [`PULL-435`](https://github.com/deployex/deployex/pull/435) Ignore a rollback timeout once the running report already closed its window, instead of ghosting the version that just became ready and leaving the instance empty
+ * [`PULL-436`](https://github.com/deployex/deployex/pull/436) Guard release downloads against a non-2xx response, instead of treating any HTTP response as a successful download
+ * [`PULL-442`](https://github.com/deployex/deployex/pull/442) Bump `yaml_elixir` to 2.13.0 (CVE-2026-140436)
+ * [`PULL-452`](https://github.com/deployex/deployex/pull/452) Raise immediately, naming the real cause, on a missing or invalid YAML config at boot, instead of booting anyway and crashing moments later with an unrelated error
  * [`PULL-453`](https://github.com/deployex/deployex/pull/453) Fix the YAML guide's `log_format` entry, which claimed a monitored application's log lines carry a `service` field with `monitored_app_log_stdout` on. They do not; only DeployEx's own lines get that treatment.
+ * [`PULL-457`](https://github.com/deployex/deployex/pull/457) Bump `phoenix_live_view` to 1.2.16 (CVE-2026-144442)
  * [`PULL-461`](https://github.com/deployex/deployex/pull/461) A torn or otherwise invalid `current.json` (an interrupted save, a storage backend without read-after-write consistency) no longer crashes an application's deploy worker on every scheduled check. It is logged and treated as no version available, the same as a `current.json` that cannot be read at all.
  * [`PULL-462`](https://github.com/deployex/deployex/pull/462) Clean up the instance directory of a release that fails to download or unpack, instead of leaking a new one on every scheduled retry.
+ * [`PULL-463`](https://github.com/deployex/deployex/pull/463) Bump `phoenix` to 1.8.18 (CVE-2026-121807)
+ * [`PULL-470`](https://github.com/deployex/deployex/pull/470) Bump `decimal` to 3.2.1 (CVE-2026-137152)
 
 ## 1.0.0 🚀 (2026-11-29)
 

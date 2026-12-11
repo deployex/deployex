@@ -56,7 +56,7 @@ azure_storage_account: "myphoenixappstorage"             # Storage account name 
 azure_storage_account_key_path: "/home/ubuntu/azure-storage-account-key" # Path to a file holding the storage account key (only for Azure)
 
 # System Configuration
-version: "1.0.0"                                         # DeployEx version
+version: "1.0.1"                                         # DeployEx version
 otp_version: 28                                          # OTP version (must match monitored apps)
 os_target: "ubuntu-24.04"                                # Target OS server. The installer picks the amd64 or arm64 build
 enable_release_check: true                               # Hourly GitHub check for a newer DeployEx (optional, default: true)
