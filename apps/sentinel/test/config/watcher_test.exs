@@ -1088,10 +1088,7 @@ defmodule Sentinel.Config.WatcherTest do
         old_crash_dump = unquote(Macro.escape(old_crash_dump))
         new_crash_dump = unquote(Macro.escape(new_crash_dump))
 
-        old_application =
-          if old_crash_dump,
-            do: %{@default_application | crash_dump: old_crash_dump},
-            else: Map.delete(@default_application, :crash_dump)
+        old_application = application_with_crash_dump(old_crash_dump)
 
         new_application = %{
           @default_application
@@ -2598,6 +2595,11 @@ defmodule Sentinel.Config.WatcherTest do
       assert Upgradable.from_yaml(%Yaml{auth: @auth}).auth == @auth
     end
   end
+
+  defp application_with_crash_dump(nil), do: Map.delete(@default_application, :crash_dump)
+
+  defp application_with_crash_dump(crash_dump),
+    do: %{@default_application | crash_dump: crash_dump}
 
   defp application_with_readiness(nil), do: Map.delete(@default_application, :readiness)
 
