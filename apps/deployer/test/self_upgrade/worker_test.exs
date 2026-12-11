@@ -1,5 +1,10 @@
 defmodule Deployer.SelfUpgrade.WorkerTest do
   use ExUnit.Case, async: false
+
+  # A failed hot upgrade logs at error as part of its normal, deliberately-exercised
+  # fallback path - expected, but noisy.
+  @moduletag :capture_log
+
   import Mox
   import Mock
   import ExUnit.CaptureLog
