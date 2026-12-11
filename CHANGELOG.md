@@ -17,7 +17,7 @@
  * [`PULL-465`](https://github.com/deployex/deployex/pull/465) Every monitored application now starts with `ERL_CRASH_DUMP` pointed at its own path under `var_path`, named by its sname. Without it a crash dump silently failed to write at all in a container, where the process's default working directory is not writable. The three most recent dumps of each application are kept, and the Crashdump page of Observer Web lists them in the dashboard. The new `crash_dump` section of an application sets how many are kept (`keep`) and turns the dump off (`enabled: false`), for an application that must not leave its memory on disk.
  * [`PULL-467`](https://github.com/deployex/deployex/pull/467) Serve Observer Web's JSON API under `/v1/observer` of the Agent API, for DeployEx and every monitored application, with a new `inspect` scope for what a traced call or a crash dump's process holds
  * [`PULL-469`](https://github.com/deployex/deployex/pull/469) Give DeployEx's own crash dump a path too: `ERL_CRASH_DUMP` on a host's systemd service and in a container's entrypoint, next to the one `PULL-465` gave each monitored application
- * [`PULL-473`](https://github.com/deployex/deployex/pull/473) Bump `observer_web` to 1.4.0, `erlexec`, `oban_web` and `swoosh` to their latest patch releases, and OTP to 29.2
+ * [`PULL-473`](https://github.com/deployex/deployex/pull/473) Bump `observer_web` to 1.4.0, `oban_web` and `swoosh` to their latest patch releases, and OTP to 29.2
 
 ### Bug fixes
  * [`PULL-427`](https://github.com/deployex/deployex/pull/427) Scope the release job's artifact download to the files it actually publishes, instead of every artifact in the run, one of which failing a flaky download broke the release even though every build had succeeded
