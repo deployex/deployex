@@ -72,6 +72,13 @@ defmodule DeployexWeb.AgentApi.TokensTest do
     end
   end
 
+  test "parse/1 takes the inspect scope, next to the others" do
+    hash = String.duplicate("ab", 32)
+
+    assert {[%{name: "sre", scopes: ["read", "operate", "inspect"]}], []} =
+             Tokens.parse("sre:read+operate+inspect:#{hash}")
+  end
+
   test "allows?/2 checks the scope of an entry" do
     assert Tokens.allows?(%{scopes: ["read"]}, "read")
     refute Tokens.allows?(%{scopes: ["read"]}, "operate")
