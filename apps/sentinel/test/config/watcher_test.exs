@@ -1075,6 +1075,68 @@ defmodule Sentinel.Config.WatcherTest do
       end
     end
 
+    for {label, old_crash_dump, new_crash_dump, changed?} <- [
+          {"dumps turned off", %Yaml.CrashDump{}, %Yaml.CrashDump{enabled: false}, true},
+          {"an app from a version without crash_dump, with the default", nil, %Yaml.CrashDump{},
+           false},
+          {"an app from a version without crash_dump, keeping more", nil,
+           %Yaml.CrashDump{keep: 10}, true}
+        ] do
+      test "crash_dump changes - #{label}" do
+        test_pid = self()
+        ref = make_ref()
+        old_crash_dump = unquote(Macro.escape(old_crash_dump))
+        new_crash_dump = unquote(Macro.escape(new_crash_dump))
+
+        old_application =
+          if old_crash_dump,
+            do: %{@default_application | crash_dump: old_crash_dump},
+            else: Map.delete(@default_application, :crash_dump)
+
+        new_application = %{
+          @default_application
+          | crash_dump: new_crash_dump,
+            replicas: @default_application.replicas + 1
+        }
+
+        with_mocks([
+          {Upgradable, [],
+           [
+             from_app_env: fn ->
+               Map.merge(@default_upgradable, %{applications: [old_application]})
+             end,
+             from_yaml: fn _config ->
+               Map.merge(@default_upgradable, %{applications: [new_application]})
+             end
+           ]},
+          {Yaml, [],
+           [
+             load: fn %Yaml{config_checksum: "current_checksum"} ->
+               send(test_pid, {:handle_ref_event, ref})
+               {:ok, %Yaml{}}
+             end
+           ]}
+        ]) do
+          capture_log(fn ->
+            {:ok, _pid} = Watcher.start_link(name: :test_changes, check_interval_ms: 10)
+
+            assert_receive {:handle_ref_event, ^ref}, 1_000
+            :sys.get_state(:test_changes)
+          end)
+
+          {:ok, changes} = Watcher.get_pending_changes(:test_changes)
+          details = changes.summary.applications.details[@default_application.name]
+
+          if unquote(changed?) do
+            assert %{new: ^new_crash_dump, apply_strategy: :next_deploy} =
+                     details.changes.crash_dump
+          else
+            refute Map.has_key?(details.changes, :crash_dump)
+          end
+        end
+      end
+    end
+
     test "detects added application" do
       test_pid = self()
       ref = make_ref()

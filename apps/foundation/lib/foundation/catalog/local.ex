@@ -93,9 +93,6 @@ defmodule Foundation.Catalog.Local do
   ### Foundation.Catalog.Adapter callback functions
   ### ==========================================================================
 
-  # Crash dumps kept for each application, the newest ones
-  @crash_dumps_kept 3
-
   @impl true
   def setup_all_apps do
     # One shared directory for the crash dumps of the monitored applications. Observer Web
@@ -262,10 +259,10 @@ defmodule Foundation.Catalog.Local do
   def crash_dump_path(sname), do: "#{crash_dump_dir()}/#{sname}.dump"
 
   # A dump is as large as what the node held, and a full deployment starts a new sname, which
-  # leaves the dump of the previous one behind: only the latest of each application stay.
+  # leaves the dump of the previous one behind: only the newest of each application stay.
   # The suffix of an sname has no dash, so "myapp" does not match the dumps of "myapp-web"
   @impl true
-  def prune_crash_dumps(name) do
+  def prune_crash_dumps(name, keep) do
     dir = crash_dump_dir()
     dump? = &Regex.match?(~r/^#{Regex.escape(name)}-[0-9a-z]+\.dump$/, &1)
 
@@ -274,7 +271,7 @@ defmodule Foundation.Catalog.Local do
       |> Enum.filter(dump?)
       |> Enum.map(&"#{dir}/#{&1}")
       |> Enum.sort_by(&dump_mtime/1, :desc)
-      |> Enum.drop(@crash_dumps_kept)
+      |> Enum.drop(keep)
       |> Enum.each(&File.rm/1)
     end
 

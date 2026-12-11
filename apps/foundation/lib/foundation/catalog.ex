@@ -191,18 +191,18 @@ defmodule Foundation.Catalog do
   def crash_dump_path(sname), do: default().crash_dump_path(sname)
 
   @doc """
-  Remove the crash dumps of an application, except its three most recent ones. A full
+  Remove the crash dumps of an application, except its `keep` most recent ones. A full
   deployment starts a new sname, so without this the dump of every instance that ever
   crashed would stay on the volume.
 
   ## Examples
 
     iex> alias Foundation.Catalog
-    ...> assert Catalog.prune_crash_dumps("myelixir") == :ok
+    ...> assert Catalog.prune_crash_dumps("myelixir", 3) == :ok
   """
   @impl true
-  @spec prune_crash_dumps(String.t()) :: :ok
-  def prune_crash_dumps(name), do: default().prune_crash_dumps(name)
+  @spec prune_crash_dumps(String.t(), pos_integer()) :: :ok
+  def prune_crash_dumps(name, keep), do: default().prune_crash_dumps(name, keep)
 
   @doc """
   Retrieve the bin path for the respective sname

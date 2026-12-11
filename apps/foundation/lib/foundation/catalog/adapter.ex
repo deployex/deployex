@@ -18,7 +18,7 @@ defmodule Foundation.Catalog.Adapter do
   @callback stdout_path(String.t()) :: String.t() | nil
   @callback stderr_path(String.t()) :: String.t() | nil
   @callback crash_dump_path(String.t()) :: String.t()
-  @callback prune_crash_dumps(String.t()) :: :ok
+  @callback prune_crash_dumps(String.t(), pos_integer()) :: :ok
   @callback bin_path(String.t(), bin_service()) :: String.t()
   @callback service_path(String.t()) :: String.t()
   @callback new_path(String.t()) :: String.t() | nil

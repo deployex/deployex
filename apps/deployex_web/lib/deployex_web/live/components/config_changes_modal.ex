@@ -722,6 +722,9 @@ defmodule DeployexWeb.Components.ConfigChangesModal do
   defp format_value(:readiness, %{type: type, min_ready_ms: min_ready_ms} = readiness),
     do: "type: #{type} min_ready_ms: #{min_ready_ms}#{format_readiness_probe(readiness)}"
 
+  defp format_value(:crash_dump, %{enabled: enabled, keep: keep}),
+    do: "enabled: #{enabled} keep: #{keep}"
+
   # Where the secrets come from, never the secrets themselves
   defp format_value(:secrets, nil), do: "none"
 

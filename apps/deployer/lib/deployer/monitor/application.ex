@@ -510,16 +510,17 @@ defmodule Deployer.Monitor.Application do
 
       # Every start is a point where a dump may have been left behind: by this instance,
       # when it crashed, or by the instance of the previous sname, after a full deployment
-      Catalog.prune_crash_dumps(state.name)
+      crash_dump = crash_dump(state.name)
+      Catalog.prune_crash_dumps(state.name, crash_dump.keep)
 
       {:ok, pid, os_pid} =
         Commander.run_link(
           run_app_bin(state, app_exec, "start"),
           [
-            # ERL_CRASH_DUMP is read when the OS process boots. Every start, a restart
-            # after a crash included, is a new OS process and gets it; an application that
-            # was started without it only keeps going without it across a hot upgrade
-            {:env, os_env(secret_env) ++ [{"ERL_CRASH_DUMP", Catalog.crash_dump_path(sname)}]},
+            # The crash dump variables are read when the OS process boots. Every start, a
+            # restart after a crash included, is a new OS process and gets them; an
+            # application only keeps the ones it has across a hot upgrade
+            {:env, os_env(secret_env) ++ crash_dump_env(crash_dump, sname)},
             # erlexec kills what it asked to stop after this long. The monitor does it
             # first, when the application did not stop in its shutdown_timeout_ms
             {:kill_timeout, div(shutdown_timeout_ms(sname), 1_000) + 5},
@@ -713,6 +714,24 @@ defmodule Deployer.Monitor.Application do
   defp os_env(secret_env) do
     Enum.map(@onepassword_env, &{&1, false}) ++ secret_env
   end
+
+  # The crash_dump section of the application in the YAML, read at every start, so a change
+  # is used by the next one. An application loaded by a version without it has the default
+  defp crash_dump(name) do
+    with %{} = application <- Enum.find(Catalog.applications(), &(&1.name == name)),
+         %Foundation.Yaml.CrashDump{} = crash_dump <- Map.get(application, :crash_dump) do
+      crash_dump
+    else
+      _not_set -> %Foundation.Yaml.CrashDump{}
+    end
+  end
+
+  # Without a path the dump goes to the working directory, which in a container is not
+  # writable. With zero seconds to write it, the VM does not write one at all
+  defp crash_dump_env(%{enabled: true}, sname),
+    do: [{"ERL_CRASH_DUMP", Catalog.crash_dump_path(sname)}]
+
+  defp crash_dump_env(%{enabled: false}, _sname), do: [{"ERL_CRASH_DUMP_SECONDS", "0"}]
 
   # The secrets of the application, read again at every start, so a value changed in the
   # secret store reaches the application at its next restart. They are kept out of the state,

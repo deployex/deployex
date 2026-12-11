@@ -89,6 +89,27 @@ defmodule Foundation.Yaml do
           }
   end
 
+  defmodule CrashDump do
+    @moduledoc """
+    Provides structure to define what happens to the crash dump of an application
+
+    With `enabled`, an instance is started with `ERL_CRASH_DUMP` pointed at its own file
+    under `var_path`, and the `keep` most recent dumps of the application stay there.
+    Without it the instance is started with `ERL_CRASH_DUMP_SECONDS=0`, and its VM writes no
+    dump at all: a dump holds everything the application had in memory, its secrets included.
+    """
+
+    @derive Jason.Encoder
+
+    defstruct enabled: true,
+              keep: 3
+
+    @type t :: %__MODULE__{
+            enabled: boolean(),
+            keep: pos_integer()
+          }
+  end
+
   defmodule Liveness do
     @moduledoc """
     Provides structure to define a liveness probe, run after the application is ready
@@ -354,6 +375,7 @@ defmodule Foundation.Yaml do
       :secrets,
       :release_public_key,
       readiness: %Foundation.Yaml.Readiness{},
+      crash_dump: %Foundation.Yaml.CrashDump{},
       liveness: nil,
       oban: nil
     ]
@@ -371,6 +393,7 @@ defmodule Foundation.Yaml do
             certificates: [Foundation.Yaml.Certificate.t()],
             secrets: Foundation.Yaml.Secrets.t() | nil,
             readiness: Foundation.Yaml.Readiness.t(),
+            crash_dump: Foundation.Yaml.CrashDump.t(),
             liveness: Foundation.Yaml.Liveness.t() | nil,
             oban: Foundation.Yaml.Oban.t() | nil,
             release_public_key: [binary()] | nil
@@ -934,6 +957,7 @@ defmodule Foundation.Yaml do
         |> parse_readiness()
         |> check_probe_port("readiness", data)
         |> check_readiness_function(data["language"] || @default_language),
+      crash_dump: parse_crash_dump(data["crash_dump"]),
       liveness: data["liveness"] |> parse_liveness() |> check_probe_port("liveness", data),
       oban: parse_oban(data["oban"]),
       release_public_key: parse_release_public_key(data["release_public_key"])
@@ -1135,6 +1159,32 @@ defmodule Foundation.Yaml do
          )
 
   defp check_readiness_function(readiness, _language), do: readiness
+
+  # Whether an instance writes a crash dump, and how many of them stay
+  defp parse_crash_dump(nil), do: %Foundation.Yaml.CrashDump{}
+
+  defp parse_crash_dump(%{} = data) do
+    %Foundation.Yaml.CrashDump{
+      enabled: parse_crash_dump_enabled(data["enabled"]),
+      keep: parse_crash_dump_keep(data["keep"])
+    }
+  end
+
+  defp parse_crash_dump(value),
+    do:
+      raise("crash_dump #{inspect(value)} not supported, expected a section with enabled or keep")
+
+  defp parse_crash_dump_enabled(nil), do: %Foundation.Yaml.CrashDump{}.enabled
+  defp parse_crash_dump_enabled(enabled) when is_boolean(enabled), do: enabled
+
+  defp parse_crash_dump_enabled(value),
+    do: raise("crash_dump enabled #{inspect(value)} not supported, expected true or false")
+
+  defp parse_crash_dump_keep(nil), do: %Foundation.Yaml.CrashDump{}.keep
+  defp parse_crash_dump_keep(keep) when is_integer(keep) and keep >= 1, do: keep
+
+  defp parse_crash_dump_keep(value),
+    do: raise("crash_dump keep #{inspect(value)} not supported, expected a number, 1 or more")
 
   defp parse_readiness(nil), do: %Readiness{}
 
