@@ -352,6 +352,26 @@ defmodule Deployer.Installer.DeployexShTest do
     end
   end
 
+  describe "the crash dump of DeployEx" do
+    # The path is given to DeployEx by what starts it, and Observer Web lists the directory
+    # the catalog names: the three have to agree, or the dump is written where no one looks
+    test "goes where the dumps of the applications go, on a host and in a container" do
+      repository = Path.expand("../../../..", __DIR__)
+      entrypoint = File.read!(Path.join(repository, "devops/docker/entrypoint.sh"))
+      installer = File.read!(@installer)
+
+      dump = Foundation.Catalog.crash_dump_path("deployex")
+      directory = dump |> Path.dirname() |> Path.basename()
+      file = Path.basename(dump)
+
+      assert installer =~ "Environment=ERL_CRASH_DUMP=${DEPLOYEX_VAR_LIB}/#{directory}/#{file}\n"
+      assert installer =~ "mkdir ${DEPLOYEX_VAR_LIB}/#{directory}\n"
+
+      assert entrypoint =~ "mkdir -p /var/lib/deployex/#{directory}\n"
+      assert entrypoint =~ "export ERL_CRASH_DUMP=/var/lib/deployex/#{directory}/#{file}\n"
+    end
+  end
+
   describe "the release key" do
     @repository Path.expand("../../../..", __DIR__)
     @key_file Path.join(@repository, "devops/installer/release-signing-key.pub")

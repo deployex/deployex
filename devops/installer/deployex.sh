@@ -180,6 +180,7 @@ DEPLOYEX_SYSTEMD_FILE="
   Environment=TERM=xterm-256color
   Environment=DEPLOYEX_CONFIG_YAML_PATH=${yaml_file}
   Environment=DEPLOYEX_OTP_TLS_CERT_PATH=${otp_tls_certificates}
+  Environment=ERL_CRASH_DUMP=${DEPLOYEX_VAR_LIB}/crash_dumps/deployex.dump
   ExecStart=${DEPLOYEX_OPT_DIR}/bin/deployex start
   StandardOutput=append:${DEPLOYEX_LOG_PATH}/deployex-stdout.log
   StandardError=append:${DEPLOYEX_LOG_PATH}/deployex-stderr.log
@@ -206,6 +207,10 @@ DEPLOYEX_SYSTEMD_FILE="
     chown deployex:deployex ${DEPLOYEX_OPT_DIR}
     mkdir ${DEPLOYEX_VAR_LIB}
     chown deployex:deployex ${DEPLOYEX_VAR_LIB}
+    # Where DeployEx writes its own crash dump, next to the ones of its applications. It is
+    # there before DeployEx first starts: a VM that crashes while it boots writes one too
+    mkdir ${DEPLOYEX_VAR_LIB}/crash_dumps
+    chown deployex:deployex ${DEPLOYEX_VAR_LIB}/crash_dumps
     mkdir ${DEPLOYEX_LOG_PATH}/
     chown deployex:deployex ${DEPLOYEX_LOG_PATH}/
     touch ${DEPLOYEX_LOG_PATH}/deployex-stdout.log
