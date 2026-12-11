@@ -1,6 +1,10 @@
 defmodule Foundation.YamlTest do
   use ExUnit.Case, async: true
 
+  # Most fixtures have no readiness section, which Yaml.load/0 warns about on every parse -
+  # expected, but noisy for the many tests here that aren't about readiness at all.
+  @moduletag :capture_log
+
   import ExUnit.CaptureLog
   import Mock
 

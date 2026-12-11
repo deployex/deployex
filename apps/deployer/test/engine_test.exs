@@ -1,6 +1,10 @@
 defmodule Deployer.EngineTest do
   use ExUnit.Case, async: false
 
+  # Deployment logs its normal progress (hot upgrades, pre-commands, config checks) at
+  # warning/error for cases this suite exercises deliberately - expected, but noisy.
+  @moduletag :capture_log
+
   import Mox
   import Mock
   import ExUnit.CaptureLog
