@@ -9,6 +9,7 @@
 ### Enhancements
 
  * [`PULL-440`](https://github.com/deployex/deployex/pull/440) Warn, once per application per config load, when it has no `readiness` section. The default (`type: otp`) only checks that the application booted, not that it can answer a request - a release that boots but answers every request with an error is promoted anyway, since nothing catches that without an explicit `http` or function readiness check.
+ * [`PULL-465`](https://github.com/deployex/deployex/pull/465) Every monitored application now starts with `ERL_CRASH_DUMP` pointed at its own path under `var_path`, named by its sname. Without it a crash dump silently failed to write at all in a container, where the process's default working directory is not writable; now each instance's dump lands in one shared, readable, non-colliding location.
 
 ### Bug fixes
  * [`PULL-453`](https://github.com/deployex/deployex/pull/453) Fix the YAML guide's `log_format` entry, which claimed a monitored application's log lines carry a `service` field with `monitored_app_log_stdout` on. They do not; only DeployEx's own lines get that treatment.
