@@ -508,13 +508,17 @@ defmodule Deployer.Monitor.Application do
          :ok <- execute_pre_commands(state, version_map.pre_commands, :current, secret_env) do
       Logger.info(" # Starting application")
 
+      # Every start is a point where a dump may have been left behind: by this instance,
+      # when it crashed, or by the instance of the previous sname, after a full deployment
+      Catalog.prune_crash_dumps(state.name)
+
       {:ok, pid, os_pid} =
         Commander.run_link(
           run_app_bin(state, app_exec, "start"),
           [
-            # ERL_CRASH_DUMP is read once at boot, so it only takes effect from this spawn
-            # on: a hot upgrade or a crash-restart of the same OS process keeps whatever
-            # path (or lack of one) that process already booted with
+            # ERL_CRASH_DUMP is read when the OS process boots. Every start, a restart
+            # after a crash included, is a new OS process and gets it; an application that
+            # was started without it only keeps going without it across a hot upgrade
             {:env, os_env(secret_env) ++ [{"ERL_CRASH_DUMP", Catalog.crash_dump_path(sname)}]},
             # erlexec kills what it asked to stop after this long. The monitor does it
             # first, when the application did not stop in its shutdown_timeout_ms

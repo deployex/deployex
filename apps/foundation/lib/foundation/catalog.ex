@@ -176,20 +176,33 @@ defmodule Foundation.Catalog do
   def stderr_path(sname), do: default().stderr_path(sname)
 
   @doc """
-  Return the path all crash dumps are written under, one file per instance, named by its
-  sname so a dump of one never overwrites a dump of another, as long as the container (or
-  host) is up every one of them is readable there, whether or not the instance that wrote
-  it still is.
+  Return the path the crash dump of a monitored application instance is written to. The
+  file is named by the sname, so the dump of one instance never overwrites the dump of
+  another, and it stays readable there whether or not the instance that wrote it still
+  runs. An instance that crashes again overwrites its own dump.
 
   ## Examples
 
     iex> alias Foundation.Catalog
-    ...> assert Catalog.crash_dump_path("deployex") == "/tmp/var/lib/deployex/crash_dumps/deployex.dump"
     ...> assert Catalog.crash_dump_path("myelixir-1") == "/tmp/var/lib/deployex/crash_dumps/myelixir-1.dump"
   """
   @impl true
   @spec crash_dump_path(String.t()) :: String.t()
   def crash_dump_path(sname), do: default().crash_dump_path(sname)
+
+  @doc """
+  Remove the crash dumps of an application, except its three most recent ones. A full
+  deployment starts a new sname, so without this the dump of every instance that ever
+  crashed would stay on the volume.
+
+  ## Examples
+
+    iex> alias Foundation.Catalog
+    ...> assert Catalog.prune_crash_dumps("myelixir") == :ok
+  """
+  @impl true
+  @spec prune_crash_dumps(String.t()) :: :ok
+  def prune_crash_dumps(name), do: default().prune_crash_dumps(name)
 
   @doc """
   Retrieve the bin path for the respective sname

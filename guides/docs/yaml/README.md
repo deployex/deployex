@@ -852,9 +852,15 @@ These fields require a **full DeployEx restart**:
 
 #### Crash Dumps
 
-Every monitored application instance is started with `ERL_CRASH_DUMP` pointed at `#{var_path}/crash_dumps/<sname>.dump`, named by its own `sname` so one instance's dump never overwrites another's. The directory is created under `var_path`, so while DeployEx is up in the container (or on the host) it is there to read, whether or not the instance that wrote a given dump still is - `kubectl exec`/`cp` reaches it at any time, and Observer Web's Crashdump page (under its "More" menu) opens it once it is extracted locally, through its upload, not a live connection.
+Every monitored application instance is started with `ERL_CRASH_DUMP` pointed at `#{var_path}/crash_dumps/<sname>.dump`. Without it a crash dump goes to the working directory of the process, which in a container is not writable, and is lost.
 
-`ERL_CRASH_DUMP` is read once when the application's OS process is spawned, like the rest of its environment, so turning this on for an application that is already running - or changing `var_path` - only takes effect at its next full deployment, not a hot upgrade and not a crash-restart of the same OS process, which keeps the path it already booted with.
+- **One file per instance.** The file is named by the `sname`, so the dump of one instance never overwrites the dump of another. An instance that crashes again keeps its `sname` and overwrites its own dump: of a crash loop, only the last dump stays.
+- **Three dumps per application.** A full deployment starts a new `sname` and leaves the dump of the previous one where it is. At every start of an instance DeployEx removes the dumps of its application except the three most recent. Copy a dump elsewhere to keep it for longer.
+- **Size.** A dump is about as large as what the node held when it crashed, and the node is only restarted once it is written. `var_path` needs room for three of them per application, next to the releases it already holds.
+- **Reading one.** The Crashdump page of Observer Web, under its "More" menu in the dashboard, lists the dumps of this directory and loads the one you pick. Only an admin reaches that page. `kubectl cp` gets a dump out of a container, and the same page opens a file through its upload.
+- **A dump holds secrets.** Everything the application had in memory is in it: its secret key, the database URL with its password, tokens, the data of its users. It is written with mode `640`, to a volume that survives a restart of the pod. Treat the directory, and a dump copied out of it, as you treat the secrets of the application.
+
+`ERL_CRASH_DUMP` is read when the OS process of the application boots. Every start by DeployEx, a restart after a crash included, is a new OS process and gets it. An application that was started by a DeployEx without this keeps going without it across a hot upgrade, until its next full deployment or restart.
 
 DeployEx's own crash dumps are not covered by this: `ERL_CRASH_DUMP` is set only for the applications it monitors.
 
