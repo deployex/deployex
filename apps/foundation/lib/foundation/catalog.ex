@@ -176,6 +176,22 @@ defmodule Foundation.Catalog do
   def stderr_path(sname), do: default().stderr_path(sname)
 
   @doc """
+  Return the path all crash dumps are written under, one file per instance, named by its
+  sname so a dump of one never overwrites a dump of another, as long as the container (or
+  host) is up every one of them is readable there, whether or not the instance that wrote
+  it still is.
+
+  ## Examples
+
+    iex> alias Foundation.Catalog
+    ...> assert Catalog.crash_dump_path("deployex") == "/tmp/var/lib/deployex/crash_dumps/deployex.dump"
+    ...> assert Catalog.crash_dump_path("myelixir-1") == "/tmp/var/lib/deployex/crash_dumps/myelixir-1.dump"
+  """
+  @impl true
+  @spec crash_dump_path(String.t()) :: String.t()
+  def crash_dump_path(sname), do: default().crash_dump_path(sname)
+
+  @doc """
   Retrieve the bin path for the respective sname
 
   ## Examples

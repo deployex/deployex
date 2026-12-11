@@ -850,6 +850,14 @@ These fields require a **full DeployEx restart**:
 - `monitored_app_log_path` - Monitored apps logs directory
 - `monitored_app_log_stdout` - Also writes what the applications print to the output of DeployEx itself, without a prefix and one whole line at a time: their stdout to its stdout and their stderr to its stderr. For DeployEx in a container, where the logs are collected from the output of the main process. The files and the logs of the dashboard stay as they are
 
+#### Crash Dumps
+
+Every monitored application instance is started with `ERL_CRASH_DUMP` pointed at `#{var_path}/crash_dumps/<sname>.dump`, named by its own `sname` so one instance's dump never overwrites another's. The directory is created under `var_path`, so while DeployEx is up in the container (or on the host) it is there to read, whether or not the instance that wrote a given dump still is - `kubectl exec`/`cp` reaches it at any time, and Observer Web's Crashdump page (under its "More" menu) opens it once it is extracted locally, through its upload, not a live connection.
+
+`ERL_CRASH_DUMP` is read once when the application's OS process is spawned, like the rest of its environment, so turning this on for an application that is already running - or changing `var_path` - only takes effect at its next full deployment, not a hot upgrade and not a crash-restart of the same OS process, which keeps the path it already booted with.
+
+DeployEx's own crash dumps are not covered by this: `ERL_CRASH_DUMP` is set only for the applications it monitors.
+
 ### How Runtime Upgrades Work
 
 1. **Automatic Detection** - DeployEx periodically checks the YAML file for changes using checksum comparison

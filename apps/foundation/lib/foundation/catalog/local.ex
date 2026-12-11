@@ -95,6 +95,9 @@ defmodule Foundation.Catalog.Local do
 
   @impl true
   def setup_all_apps do
+    # One shared directory for every crash dump, deployex's own included
+    File.mkdir_p!("#{var_path()}/crash_dumps")
+
     # Applications
     Enum.each(applications(), fn %{name: name} -> setup_new_app(name) end)
     # Deployex
@@ -246,6 +249,11 @@ defmodule Foundation.Catalog.Local do
         nil
     end
   end
+
+  # One flat directory for every crash dump, named by sname - unlike stdout/stderr, deployex
+  # and every monitored app share it, since sname alone already tells them apart
+  @impl true
+  def crash_dump_path(sname), do: "#{var_path()}/crash_dumps/#{sname}.dump"
 
   @impl true
   def bin_path(@deployex_sname, _bin_service) do

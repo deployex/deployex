@@ -17,6 +17,7 @@ defmodule Foundation.Catalog.Adapter do
   @callback node_info(String.t() | node() | nil) :: Catalog.Node.t() | nil
   @callback stdout_path(String.t()) :: String.t() | nil
   @callback stderr_path(String.t()) :: String.t() | nil
+  @callback crash_dump_path(String.t()) :: String.t()
   @callback bin_path(String.t(), bin_service()) :: String.t()
   @callback service_path(String.t()) :: String.t()
   @callback new_path(String.t()) :: String.t() | nil

@@ -376,6 +376,37 @@ defmodule Deployer.MonitorTest do
     end
 
     @tag :capture_log
+    test "A started application is pointed at its own crash dump path, by sname", %{
+      elixir_name: name,
+      elixir_sname: sname,
+      ports: ports
+    } do
+      test_pid_process = self()
+      FixtureFiles.create_bin_files(sname)
+
+      Deployer.StatusMock
+      |> stub(:current_version_map, fn ^sname -> %Catalog.Version{version: "1.0.0"} end)
+
+      Host.CommanderMock
+      |> expect(:run_link, fn _command, options ->
+        send(test_pid_process, {:env, options[:env]})
+        {:ok, test_pid_process, 123_456}
+      end)
+
+      assert {:ok, _pid} =
+               MonitorApp.start_service(%Service{
+                 name: name,
+                 sname: sname,
+                 language: "elixir",
+                 ports: ports,
+                 readiness: %Readiness{type: :timeout, min_ready_ms: 10}
+               })
+
+      assert_receive {:env, env}
+      assert {"ERL_CRASH_DUMP", Catalog.crash_dump_path(sname)} in env
+    end
+
+    @tag :capture_log
     test "A monitor that ends stops its application, with the time it has to stop", %{
       elixir_name: name,
       elixir_sname: sname,
@@ -2263,7 +2294,8 @@ defmodule Deployer.MonitorTest do
       assert env_option(options) == [
                {"OP_CONNECT_HOST", false},
                {"OP_CONNECT_TOKEN", false},
-               {"OP_SERVICE_ACCOUNT_TOKEN", false}
+               {"OP_SERVICE_ACCOUNT_TOKEN", false},
+               {"ERL_CRASH_DUMP", Catalog.crash_dump_path(context.elixir_sname)}
              ]
 
       assert :ok = MonitorApp.stop_service(context.elixir_name, context.elixir_sname)

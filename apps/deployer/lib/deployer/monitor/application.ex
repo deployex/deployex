@@ -512,7 +512,10 @@ defmodule Deployer.Monitor.Application do
         Commander.run_link(
           run_app_bin(state, app_exec, "start"),
           [
-            {:env, os_env(secret_env)},
+            # ERL_CRASH_DUMP is read once at boot, so it only takes effect from this spawn
+            # on: a hot upgrade or a crash-restart of the same OS process keeps whatever
+            # path (or lack of one) that process already booted with
+            {:env, os_env(secret_env) ++ [{"ERL_CRASH_DUMP", Catalog.crash_dump_path(sname)}]},
             # erlexec kills what it asked to stop after this long. The monitor does it
             # first, when the application did not stop in its shutdown_timeout_ms
             {:kill_timeout, div(shutdown_timeout_ms(sname), 1_000) + 5},
