@@ -17,4 +17,12 @@ fi
   done
 ) &
 
+# Where DeployEx writes its own crash dump, next to the ones of its applications. Without a
+# path the dump goes to the working directory, which is / here and not writable, and is
+# lost. A value given to the container is kept
+if [ -z "${ERL_CRASH_DUMP}" ]; then
+  mkdir -p /var/lib/deployex/crash_dumps
+  export ERL_CRASH_DUMP=/var/lib/deployex/crash_dumps/deployex.dump
+fi
+
 exec /opt/deployex/bin/deployex start

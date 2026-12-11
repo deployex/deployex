@@ -879,7 +879,7 @@ Its instances are then started with `ERL_CRASH_DUMP_SECONDS=0`, and the VM write
 
 `ERL_CRASH_DUMP` is read when the OS process of the application boots. Every start by DeployEx, a restart after a crash included, is a new OS process and gets it. The same goes for a change of `crash_dump`: an instance keeps what it was started with across a hot upgrade, until its next full deployment or restart.
 
-DeployEx's own crash dumps are not covered by this: `ERL_CRASH_DUMP` is set only for the applications it monitors.
+DeployEx writes its own crash dump to the same directory, as `deployex.dump`. That path is not set by DeployEx, which would be too late for its own VM, but by what starts it: the installer puts `ERL_CRASH_DUMP` in the systemd service, under the `var_path` of the YAML, and the entrypoint of the container image sets it under `/var/lib/deployex`, unless the container was given a value of its own. A DeployEx that crashes again overwrites the file, and it is never removed for you. It shows on the Crashdump page with the others, and it holds what DeployEx had in memory: its own secrets and what it knows of its applications. A service installed by an earlier installer gets the path at its next installation, not at a hot upgrade of DeployEx.
 
 ### How Runtime Upgrades Work
 
