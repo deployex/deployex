@@ -27,7 +27,6 @@ defmodule DeployexWeb.Application do
     Audit.attach()
 
     children = [
-      DeployexWeb.Cache,
       DeployexWeb.Telemetry,
       {DNSCluster, query: Application.get_env(:deployex_web, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: DeployexWeb.PubSub},

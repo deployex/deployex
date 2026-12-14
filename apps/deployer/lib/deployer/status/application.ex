@@ -355,10 +355,10 @@ defmodule Deployer.Status.Application do
       latest_release: deployex_latest_release,
       monitoring: Application.get_env(:foundation, :monitoring),
       certificates: certificates,
-      otp_version: node_otp_version(node),
-      elixir_version: node_elixir_version(node),
-      phoenix_version: node_phoenix_version(node),
-      db_version: node_db_version(node)
+      otp_version: node_otp_version(node, true),
+      elixir_version: node_elixir_version(node, true),
+      phoenix_version: node_phoenix_version(node, true),
+      db_version: node_db_version(node, true)
     }
   end
 
@@ -420,10 +420,10 @@ defmodule Deployer.Status.Application do
       resources: Deployer.Resources.get(sname),
       language: language,
       monitoring: monitoring,
-      otp_version: node_otp_version(node),
-      elixir_version: node_elixir_version(node),
-      phoenix_version: node_phoenix_version(node),
-      db_version: node_db_version(node),
+      otp_version: node_otp_version(node, otp == :connected),
+      elixir_version: node_elixir_version(node, otp == :connected),
+      phoenix_version: node_phoenix_version(node, otp == :connected),
+      db_version: node_db_version(node, otp == :connected),
       logo: node_logo(node, otp == :connected, name)
     }
   end
@@ -488,7 +488,8 @@ defmodule Deployer.Status.Application do
   end
 
   # The cache is dropped as soon as the node stops answering, so a redeployment that changes the
-  # served address is picked up instead of the previous one being reported for the new release
+  # served address, or the OTP/Elixir/Phoenix/DB version, is picked up instead of the previous
+  # one being reported for the new release
   defp node_urls(node, false) do
     Process.delete({node, :urls})
     []
@@ -503,25 +504,45 @@ defmodule Deployer.Status.Application do
     end || []
   end
 
-  defp node_otp_version(node) do
+  defp node_otp_version(node, false) do
+    Process.delete({node, :otp})
+    nil
+  end
+
+  defp node_otp_version(node, true) do
     cache_in_process({node, :otp}) do
       Versions.otp_version(node)
     end
   end
 
-  defp node_elixir_version(node) do
+  defp node_elixir_version(node, false) do
+    Process.delete({node, :elixir})
+    nil
+  end
+
+  defp node_elixir_version(node, true) do
     cache_in_process({node, :elixir}) do
       Versions.elixir_version(node)
     end
   end
 
-  defp node_phoenix_version(node) do
+  defp node_phoenix_version(node, false) do
+    Process.delete({node, :phoenix})
+    nil
+  end
+
+  defp node_phoenix_version(node, true) do
     cache_in_process({node, :phoenix}) do
       Versions.phoenix_version(node)
     end
   end
 
-  defp node_db_version(node) do
+  defp node_db_version(node, false) do
+    Process.delete({node, :db})
+    nil
+  end
+
+  defp node_db_version(node, true) do
     cache_in_process({node, :db}) do
       Db.version(node)
     end

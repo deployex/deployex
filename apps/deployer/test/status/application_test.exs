@@ -633,6 +633,63 @@ defmodule Deployer.Status.ApplicationTest do
     assert [%{urls: [], otp: :not_connected}] = parent_app.children
   end
 
+  test "update monitoring apps drops the cached OTP version when the node disconnects, so a reconnect with a different release is not reported as the old one",
+       %{sname_1: sname_1} do
+    Deployer.MonitorMock
+    |> stub(:state, fn sname ->
+      %Deployer.Monitor{
+        current_pid: nil,
+        sname: sname,
+        status: :running,
+        crash_restart_count: 0,
+        force_restart_count: 0,
+        start_time: nil
+      }
+    end)
+    |> stub(:list, fn -> [sname_1] end)
+
+    Deployer.HotUpgradeMock
+    |> stub(:connect, fn _node -> {:ok, :connected} end)
+
+    Foundation.RpcMock
+    |> stub(:call, fn
+      _node, :erlang, :system_info, [:otp_release], _timeout -> "27"
+      _node, _module, _function, _args, _timeout -> {:badrpc, :nodedown}
+    end)
+
+    assert {:noreply, %{monitoring: monitoring}} =
+             StatusApp.handle_info(:update_apps, %{monitoring: []})
+
+    parent_app = Enum.find(monitoring, &(&1.name == "myelixir"))
+    assert [%{otp_version: "27"}] = parent_app.children
+
+    # The node stops answering: the cached version is dropped along with the urls and logo
+    Deployer.HotUpgradeMock
+    |> stub(:connect, fn _node -> {:error, :not_connected} end)
+
+    assert {:noreply, %{monitoring: monitoring}} =
+             StatusApp.handle_info(:update_apps, %{monitoring: []})
+
+    parent_app = Enum.find(monitoring, &(&1.name == "myelixir"))
+    assert [%{otp_version: nil}] = parent_app.children
+
+    # It reconnects running a different release: the new version is read instead of the stale "27"
+    Deployer.HotUpgradeMock
+    |> stub(:connect, fn _node -> {:ok, :connected} end)
+
+    Foundation.RpcMock
+    |> stub(:call, fn
+      _node, :erlang, :system_info, [:otp_release], _timeout -> "28"
+      _node, _module, _function, _args, _timeout -> {:badrpc, :nodedown}
+    end)
+
+    assert {:noreply, %{monitoring: monitoring}} =
+             StatusApp.handle_info(:update_apps, %{monitoring: []})
+
+    parent_app = Enum.find(monitoring, &(&1.name == "myelixir"))
+    assert [%{otp_version: "28"}] = parent_app.children
+  end
+
   test "update monitoring apps with running state and with ghosted version list", %{
     name_1: name_1,
     sname_1: sname_1,
