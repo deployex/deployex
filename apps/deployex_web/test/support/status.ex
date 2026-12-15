@@ -117,6 +117,7 @@ defmodule DeployexWeb.Fixture.Status do
       status: :running,
       config: config,
       monitoring: monitoring,
+      readiness: Map.get(attrs, :readiness, %Foundation.Yaml.Readiness{}),
       children: children ++ [Map.merge(application, attrs)]
     }
   end

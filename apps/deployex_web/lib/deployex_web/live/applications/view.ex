@@ -123,7 +123,8 @@ defmodule DeployexWeb.ApplicationsLive.View do
           do: "#{instance.sname} #{warning}"
         ) ++
         Enum.map(unreachable, &"#{&1.sname} runs, but DeployEx cannot connect to it over OTP") ++
-        crashes
+        crashes ++
+        readiness_problem(status)
 
     ghosted = ghosted(status, instances)
     alert = alert(status, ghosted, running)
@@ -473,6 +474,16 @@ defmodule DeployexWeb.ApplicationsLive.View do
       }
     end
   end
+
+  # An app with replica_ports configured answers HTTP; checking only that it booted never
+  # catches a release that boots but answers every request with an error. An explicit otp
+  # function, http, or no replica_ports at all (nothing to check) are not flagged
+  defp readiness_problem(%{readiness: %Readiness{type: :otp, function: nil}, ports: ports})
+       when ports not in [nil, []] do
+    ["readiness only checks that the app booted, not that it can serve a request"]
+  end
+
+  defp readiness_problem(_status), do: []
 
   # A crash in the last hour is a problem. An older one stays in the notes and the restart count
   defp recent_crashes(instances, now) do
