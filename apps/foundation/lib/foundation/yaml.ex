@@ -487,6 +487,7 @@ defmodule Foundation.Yaml do
             self_upgrade: nil,
             auth: nil,
             agent_api: nil,
+            strict_readiness: false,
             config_checksum: nil
 
   @type t :: %__MODULE__{
@@ -525,6 +526,7 @@ defmodule Foundation.Yaml do
           self_upgrade: Foundation.Yaml.SelfUpgrade.t() | nil,
           auth: Foundation.Yaml.Auth.t() | nil,
           agent_api: Foundation.Yaml.AgentApi.t() | nil,
+          strict_readiness: boolean(),
           # Checksum of the YAML configuration file content.
           # Used internally to detect configuration changes and trigger dynamic reloads.
           # This value is computed from the file contents, not the file metadata.
@@ -626,6 +628,8 @@ defmodule Foundation.Yaml do
   end
 
   defp parse(data, checksum) do
+    strict_readiness = parse_strict_readiness(data["strict_readiness"])
+
     %__MODULE__{
       account_name: parse_account_name(data["account_name"]),
       hostname: data["hostname"],
@@ -658,11 +662,12 @@ defmodule Foundation.Yaml do
       logs_retention_time_ms: data["logs_retention_time_ms"] || @default_logs_retention_time_ms,
       releases_retention: parse_releases_retention(data["releases_retention"]),
       monitoring: parse_monitoring_list(data["monitoring"], &parse_deployex_monitoring_type/1),
-      applications: parse_applications(data["applications"]),
+      applications: parse_applications(data["applications"], strict_readiness),
       notifications: parse_notifications(data["notifications"]),
       self_upgrade: parse_self_upgrade(data["self_upgrade"]),
       auth: parse_auth(data["auth"]),
       agent_api: parse_agent_api(data["agent_api"]),
+      strict_readiness: strict_readiness,
       config_checksum: checksum
     }
   end
@@ -907,6 +912,14 @@ defmodule Foundation.Yaml do
   defp parse_config_auto_apply(value),
     do: raise("config_auto_apply #{inspect(value)} not supported, expected true or false")
 
+  # A missing value is false: an application with replica_ports and no explicit readiness
+  # keeps defaulting to the otp boot check, same as today, see check_strict_readiness/4
+  defp parse_strict_readiness(nil), do: false
+  defp parse_strict_readiness(value) when is_boolean(value), do: value
+
+  defp parse_strict_readiness(value),
+    do: raise("strict_readiness #{inspect(value)} not supported, expected true or false")
+
   # A missing value stays nil so the config provider keeps the release config.
   defp parse_enable_release_check(nil), do: nil
   defp parse_enable_release_check(value) when is_boolean(value), do: value
@@ -922,10 +935,10 @@ defmodule Foundation.Yaml do
 
   defp parse_releases_retention(_value), do: @default_releases_retention
 
-  defp parse_applications(nil), do: []
+  defp parse_applications(nil, _strict_readiness), do: []
 
-  defp parse_applications(apps) do
-    Enum.map(apps, &parse_application/1)
+  defp parse_applications(apps, strict_readiness) do
+    Enum.map(apps, &parse_application(&1, strict_readiness))
   end
 
   # How long an application has to stop by itself before it is killed
@@ -936,7 +949,9 @@ defmodule Foundation.Yaml do
     raise "shutdown_timeout_ms #{inspect(value)} not supported, expected milliseconds, 0 or more"
   end
 
-  defp parse_application(data) do
+  defp parse_application(data, strict_readiness) do
+    replica_ports = parse_ports(data["replica_ports"])
+
     %Foundation.Yaml.Application{
       name: data["name"],
       language: data["language"] || @default_language,
@@ -946,13 +961,14 @@ defmodule Foundation.Yaml do
       deploy_schedule_interval_ms:
         data["deploy_schedule_interval_ms"] || @default_deploy_schedule_interval_ms,
       shutdown_timeout_ms: parse_shutdown_timeout_ms(data["shutdown_timeout_ms"]),
-      replica_ports: parse_ports(data["replica_ports"]),
+      replica_ports: replica_ports,
       env: parse_env(data["env"]),
       monitoring: parse_monitoring_list(data["monitoring"], &parse_application_monitoring_type/1),
       certificates: parse_certificates(data["certificates"]),
       secrets: parse_application_secrets(data["secrets"]),
       readiness:
         data["readiness"]
+        |> check_strict_readiness(data["name"], replica_ports, strict_readiness)
         |> warn_if_readiness_unset(data["name"])
         |> parse_readiness()
         |> check_probe_port("readiness", data)
@@ -1025,6 +1041,25 @@ defmodule Foundation.Yaml do
   end
 
   defp warn_if_readiness_unset(data, _name), do: data
+
+  # With strict_readiness on, an app that answers HTTP (replica_ports configured) must say
+  # what counts as ready, instead of silently defaulting to an OTP boot check that cannot
+  # tell a broken release from a working one. readiness: {type: otp} is still accepted -
+  # it just has to be written, not left absent. Takes the already-parsed replica_ports
+  # (not the raw YAML value) so "configured" means the same thing here as it does for the
+  # replica_ports field itself
+  defp check_strict_readiness(nil, name, replica_ports, true) when replica_ports != [] do
+    label = if blank?(name), do: "an application with no name set", else: name
+
+    raise(
+      "#{label}: readiness is required because strict_readiness is enabled and " <>
+        "replica_ports is configured. Set a readiness section (http or an otp function), " <>
+        "set readiness: {type: otp} to keep the boot-only check as an explicit choice, " <>
+        "or set strict_readiness: false to go back to the warning-only default."
+    )
+  end
+
+  defp check_strict_readiness(data, _name, _replica_ports, _strict_readiness), do: data
 
   # The Oban page of the dashboard is offered only for an application that has this section
   defp parse_oban(nil), do: nil

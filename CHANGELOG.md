@@ -3,7 +3,7 @@
 ## 1.0.2 ()
 
 ### Backwards incompatible changes
- * None
+ * [`PULL-477`](https://github.com/deployex/deployex/pull/477) The Helm chart's `deployexConfig.strict_readiness` now defaults to `true`: an application with `replica_ports` configured but no explicit `readiness` section fails to load instead of silently defaulting to an OTP-only check, which `PULL-440` could only warn about. A host install is unaffected (`strict_readiness` defaults to `false` in `deployex.yaml` directly); a chart user hitting this sets `readiness: {type: otp}` on the application to keep the boot-only check as an explicit choice, or sets `strict_readiness: false` to go back to the warning-only default
 
 ### Enhancements
  * [`PULL-476`](https://github.com/deployex/deployex/pull/476) Expose each app's readiness config (`type`, whether it checks application health) in the Agent API's `AppSnapshot`, and flag it as a problem on the Applications dashboard when an app has `replica_ports` configured but readiness still resolves to the implicit otp-boot-only default. Previously the only signal was a one-time log line (`PULL-440`); neither the dashboard nor the Agent API could tell
