@@ -8,6 +8,7 @@ defmodule DeployexWeb.GhostedLive do
   alias Deployer.Status
   alias DeployexWeb.ApplicationsLive.Board
   alias DeployexWeb.ApplicationsLive.View
+  alias DeployexWeb.Audit
   alias DeployexWeb.HostTime
   alias DeployexWeb.UI.Icons
 
@@ -154,9 +155,18 @@ defmodule DeployexWeb.GhostedLive do
 
   def handle_event("cancel-clear", _params, socket), do: {:noreply, assign(socket, :asking, nil)}
 
-  def handle_event("confirm-clear", _params, %{assigns: %{asking: asking, name: name}} = socket) do
+  def handle_event(
+        "confirm-clear",
+        _params,
+        %{assigns: %{asking: asking, name: name, current_user: user}} = socket
+      ) do
     versions =
       if asking == :all, do: Enum.map(socket.assigns.ghosted, & &1.version), else: [asking]
+
+    case asking do
+      :all -> Audit.log(user, "clear_ghosted", app: name, versions: versions)
+      version -> Audit.log(user, "remove_ghosted", app: name, version: version)
+    end
 
     Enum.each(versions, &Status.remove_ghosted_version(name, &1))
     {:noreply, socket |> assign(asking: nil, cleared: versions) |> load()}

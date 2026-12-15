@@ -66,17 +66,31 @@ defmodule DeployexWeb.Applications.GhostedTest do
     refute_received {:removed, _}
 
     view |> element("#ghosted-clear-0\\.8\\.2") |> render_click()
-    html = view |> element("#ghosted-clear-confirm") |> render_click()
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        html = view |> element("#ghosted-clear-confirm") |> render_click()
+        assert html =~ "Cleared 0.8.2. It can deploy on this host again."
+      end)
+
+    assert log =~ ~s(Dashboard: user=admin action=remove_ghosted app="#{@name}" version="0.8.2")
     assert_received {:removed, "0.8.2"}
     refute_received {:removed, "0.8.1"}
-    assert html =~ "Cleared 0.8.2. It can deploy on this host again."
 
     html = view |> element("#ghosted-clear-all") |> render_click()
     assert html =~ "Clear all 2 ghosted versions?"
-    html = view |> element("#ghosted-clear-confirm") |> render_click()
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        html = view |> element("#ghosted-clear-confirm") |> render_click()
+        assert html =~ "Cleared 2 ghosted versions. They can deploy on this host again."
+      end)
+
+    assert log =~
+             ~s(Dashboard: user=admin action=clear_ghosted app="#{@name}" versions=["0.8.2", "0.8.1"])
+
     assert_received {:removed, "0.8.2"}
     assert_received {:removed, "0.8.1"}
-    assert html =~ "Cleared 2 ghosted versions. They can deploy on this host again."
   end
 
   @tag :capture_log

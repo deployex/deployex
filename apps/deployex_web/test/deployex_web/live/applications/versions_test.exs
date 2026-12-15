@@ -396,7 +396,15 @@ defmodule DeployexWeb.Applications.VersionsTest do
     refute html =~ "stops following current.json."
 
     view |> element("#mode-save") |> render_click()
-    view |> element("#mode-confirm") |> render_click()
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        view |> element("#mode-confirm") |> render_click()
+      end)
+
+    assert log =~
+             ~s(Dashboard: user=admin action=set_mode app="#{@name}" mode="manual" version="1.4.0")
+
     assert_receive {:set_mode, :manual, "1.4.0"}
   end
 
@@ -412,7 +420,12 @@ defmodule DeployexWeb.Applications.VersionsTest do
     html = view |> element("#mode-save") |> render_click()
     assert html =~ "Set myphoenixapp to Automatic?"
 
-    view |> element("#mode-confirm") |> render_click()
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        view |> element("#mode-confirm") |> render_click()
+      end)
+
+    assert log =~ ~s(Dashboard: user=admin action=set_mode app="#{@name}" mode="automatic")
     assert_receive {:set_mode, :automatic, ""}
   end
 

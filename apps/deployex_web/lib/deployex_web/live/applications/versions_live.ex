@@ -13,6 +13,7 @@ defmodule DeployexWeb.VersionsLive do
   alias Deployer.Status
   alias DeployexWeb.ApplicationsLive.Board
   alias DeployexWeb.ApplicationsLive.View
+  alias DeployexWeb.Audit
   alias DeployexWeb.HostTime
   alias DeployexWeb.UI.Icons
   alias DeployexWeb.UI.Tags
@@ -446,8 +447,9 @@ defmodule DeployexWeb.VersionsLive do
   def handle_event(
         "confirm",
         _params,
-        %{assigns: %{segment: :pin, pick: version, name: name}} = socket
+        %{assigns: %{segment: :pin, pick: version, name: name, current_user: user}} = socket
       ) do
+    Audit.log(user, "set_mode", app: name, mode: "manual", version: version)
     Status.set_mode(name, :manual, version)
 
     {:noreply,
@@ -457,7 +459,12 @@ defmodule DeployexWeb.VersionsLive do
      |> load()}
   end
 
-  def handle_event("confirm", _params, %{assigns: %{name: name}} = socket) do
+  def handle_event(
+        "confirm",
+        _params,
+        %{assigns: %{name: name, current_user: user}} = socket
+      ) do
+    Audit.log(user, "set_mode", app: name, mode: "automatic")
     Status.set_mode(name, :automatic, "")
 
     {:noreply,

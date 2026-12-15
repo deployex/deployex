@@ -8,6 +8,7 @@ defmodule DeployexWeb.ApplicationsLive do
   alias DeployexWeb.ApplicationsLive.Board
   alias DeployexWeb.ApplicationsLive.Filter
   alias DeployexWeb.ApplicationsLive.View
+  alias DeployexWeb.Audit
   alias DeployexWeb.Components.ConfigChangesModal
   alias DeployexWeb.Instances
   alias Sentinel.Config.Watcher
@@ -246,13 +247,19 @@ defmodule DeployexWeb.ApplicationsLive do
 
   def handle_event("cancel-ask", _params, socket), do: {:noreply, assign(socket, :ask, nil)}
 
-  def handle_event("restart-instance", %{"sname" => sname}, socket) do
+  def handle_event(
+        "restart-instance",
+        %{"sname" => sname},
+        %{assigns: %{current_user: user}} = socket
+      ) do
+    Audit.log(user, "restart_instance", sname: sname)
     Monitor.restart(sname, cause: :operator)
     Process.send_after(self(), {:clear_sent, sname}, @sent_window)
     {:noreply, socket |> assign(:ask, nil) |> update(:sent, &MapSet.put(&1, sname))}
   end
 
-  def handle_event("restart-app", %{"name" => name}, socket) do
+  def handle_event("restart-app", %{"name" => name}, %{assigns: %{current_user: user}} = socket) do
+    Audit.log(user, "restart", app: name)
     Engine.restart_deployments(name)
 
     {:noreply,
@@ -261,14 +268,20 @@ defmodule DeployexWeb.ApplicationsLive do
      |> put_flash(:info, "Restarting every instance of #{name}")}
   end
 
-  def handle_event("restart-deployex", _params, socket) do
+  def handle_event("restart-deployex", _params, %{assigns: %{current_user: user}} = socket) do
+    Audit.log(user, "restart_deployex")
     # NOTE: Say goodbye to your monitored applications
     Deployex.force_terminate(@deployex_terminate_delay)
     {:noreply, assign(socket, :ask, nil)}
   end
 
   # The clear happens at once. The row says it was cleared until the next status shows it gone
-  def handle_event("clear-ghosted", %{"name" => name, "version" => version}, socket) do
+  def handle_event(
+        "clear-ghosted",
+        %{"name" => name, "version" => version},
+        %{assigns: %{current_user: user}} = socket
+      ) do
+    Audit.log(user, "remove_ghosted", app: name, version: version)
     {:ok, _list} = Status.remove_ghosted_version(name, version)
     Process.send_after(self(), {:clear_shown, name}, @sent_window)
 
@@ -286,7 +299,8 @@ defmodule DeployexWeb.ApplicationsLive do
      |> push_patch(to: ~p"/applications")}
   end
 
-  def handle_event("config-changes-apply", _any, socket) do
+  def handle_event("config-changes-apply", _any, %{assigns: %{current_user: user}} = socket) do
+    Audit.log(user, "apply_config_changes")
     Watcher.apply_changes()
 
     {:noreply,
