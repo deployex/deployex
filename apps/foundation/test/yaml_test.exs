@@ -1774,6 +1774,134 @@ defmodule Foundation.YamlTest do
     end
   end
 
+  describe "strict_readiness" do
+    test "defaults to false, and an app with replica_ports and no readiness still just warns" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_aws_default end]}
+      ]) do
+        {:ok, config} = Yaml.load()
+
+        assert config.strict_readiness == false
+      end
+    end
+
+    test "raises for an app with replica_ports configured and no readiness section" do
+      path = strict_readiness_yaml(@yaml_aws_default)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        assert_raise RuntimeError,
+                     ~r/myphoenixapp: readiness is required because strict_readiness is enabled/,
+                     fn -> Yaml.load() end
+      end
+    end
+
+    test "raises without first logging the misleading readiness-unset warning" do
+      path = strict_readiness_yaml(@yaml_aws_default)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        log =
+          capture_log(fn ->
+            assert_raise RuntimeError,
+                         ~r/myphoenixapp: readiness is required because strict_readiness is enabled/,
+                         fn -> Yaml.load() end
+          end)
+
+        refute log =~ "myphoenixapp: no readiness configured"
+      end
+    end
+
+    test "does not raise when replica_ports is present but parses to no ports" do
+      path =
+        Path.join(
+          System.tmp_dir!(),
+          "deployex-strict-readiness-empty-ports-#{System.unique_integer([:positive])}.yaml"
+        )
+
+      content =
+        @yaml_deployex_aws_no_replica_ports
+        |> File.read!()
+        |> String.replace("# optional - replica_ports:\n", "    replica_ports: {}\n")
+
+      File.write!(path, "strict_readiness: true\n" <> content)
+      on_exit(fn -> File.rm(path) end)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        {:ok, %{applications: [app | _rest]}} = Yaml.load()
+
+        assert app.replica_ports == []
+      end
+    end
+
+    test "does not raise for an app with no replica_ports configured" do
+      path = strict_readiness_yaml(@yaml_deployex_aws_no_replica_ports)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        {:ok, config} = Yaml.load()
+
+        assert config.strict_readiness == true
+      end
+    end
+
+    test "does not raise when every app with replica_ports has readiness set explicitly, otp included" do
+      # @yaml_aws_default has two applications with replica_ports (myphoenixapp, myumbrella) -
+      # both need an explicit readiness section for strict_readiness not to raise on either.
+      path =
+        Path.join(
+          System.tmp_dir!(),
+          "deployex-strict-readiness-both-#{System.unique_integer([:positive])}.yaml"
+        )
+
+      content =
+        @yaml_aws_default
+        |> File.read!()
+        |> String.replace(
+          ~s(    language: "elixir"\n),
+          ~s(    language: "elixir"\n    readiness:\n      type: "otp"\n)
+        )
+        |> String.replace(
+          ~s(    language: "erlang"\n),
+          ~s(    language: "erlang"\n    readiness:\n      type: "otp"\n)
+        )
+
+      File.write!(path, "strict_readiness: true\n" <> content)
+      on_exit(fn -> File.rm(path) end)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        {:ok, %{applications: [app | _rest]}} = Yaml.load()
+
+        assert app.readiness == %Yaml.Readiness{type: :otp, min_ready_ms: 30_000}
+      end
+    end
+
+    test "raises on a value it does not support" do
+      path =
+        Path.join(
+          System.tmp_dir!(),
+          "deployex-strict-readiness-invalid-#{System.unique_integer([:positive])}.yaml"
+        )
+
+      File.write!(path, "strict_readiness: \"yes\"\n" <> File.read!(@yaml_aws_default))
+      on_exit(fn -> File.rm(path) end)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        assert_raise RuntimeError, ~r/strict_readiness "yes" not supported/, fn -> Yaml.load() end
+      end
+    end
+  end
+
   # Drops the first application's `name` key, leaving the rest of its fields untouched.
   defp unnamed_application_yaml do
     path =
@@ -1811,6 +1939,20 @@ defmodule Foundation.YamlTest do
         ~s(    language: "#{language}"\n    readiness:\n      #{section}\n),
         global: false
       )
+
+    File.write!(path, content)
+    on_exit(fn -> File.rm(path) end)
+    path
+  end
+
+  defp strict_readiness_yaml(source) do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "deployex-strict-readiness-#{System.unique_integer([:positive])}.yaml"
+      )
+
+    content = "strict_readiness: true\n" <> File.read!(source)
 
     File.write!(path, content)
     on_exit(fn -> File.rm(path) end)

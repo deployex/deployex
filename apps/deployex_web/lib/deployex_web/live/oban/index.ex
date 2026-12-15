@@ -43,8 +43,7 @@ defmodule DeployexWeb.ObanLive do
             Add one to an application that uses Oban and DeployEx shows its jobs here. It needs
             the address of the database, which it reads from the environment variable the
             application reads it from, <code class="dx-mono">DATABASE_URL</code>
-            unless <code class="dx-mono">database_url_env</code>
-            names another.
+            unless <code class="dx-mono">database_url_env</code> names another.
           </p>
         </section>
 

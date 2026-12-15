@@ -144,8 +144,7 @@ defmodule DeployexWeb.FleetLive do
             class="dx-muted border-t border-(--dx-base-300) px-5 py-[18px] text-[0.875rem]"
           >
             This DeployEx is not connected to another one. Where there is one on each of several hosts,
-            <code class="dx-mono">peers_dns_query</code>
-            in the YAML connects them.
+            <code class="dx-mono">peers_dns_query</code> in the YAML connects them.
           </p>
         </section>
       </div>

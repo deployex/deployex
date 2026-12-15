@@ -728,7 +728,8 @@ components:
 
     AppSnapshot:
       type: object
-      required: [name, language, replicas, mode, manual_version, ghosted_versions, instances]
+      required:
+        [name, language, replicas, mode, manual_version, ghosted_versions, readiness, instances]
       properties:
         name:
           type: string
@@ -747,10 +748,30 @@ components:
           type: array
           items:
             type: string
+        readiness:
+          $ref: "#/components/schemas/Readiness"
         instances:
           type: array
           items:
             $ref: "#/components/schemas/Instance"
+
+    Readiness:
+      type: object
+      required: [type, checks_application_health]
+      properties:
+        type:
+          type: string
+          enum: [timeout, otp, http]
+          description: >-
+            What counts as ready. With no readiness section at all in deployex.yaml, this is
+            "otp": the OS process stayed up and the node answered over OTP distribution, which
+            says nothing about whether the application can serve a request.
+        checks_application_health:
+          type: boolean
+          description: >-
+            True for "http", and for "otp" with a function configured. False for "otp" with no
+            function and for "timeout" - the application's own health was never checked, and a
+            release that boots but answers every request with an error is promoted anyway.
 
     GhostedVersions:
       type: object
