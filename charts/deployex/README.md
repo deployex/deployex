@@ -52,6 +52,7 @@ Edit it yourself to match your own applications, their ports, and how many repli
 
 `haproxy.readinessPath` and HAProxy's own health check are unrelated to DeployEx's own decision to promote a new version: that is each application's `readiness` in `deployexConfig.applications`, see the [YAML guide](https://github.com/deployex/deployex/blob/main/guides/docs/yaml/README.md#application-readiness).
 With no `readiness` section, DeployEx promotes a version the moment its node answers over OTP distribution, whether or not it can serve a request - HAProxy's check only decides who gets traffic once a version is already promoted, it never stops DeployEx from promoting a broken one in the first place.
+`deployexConfig.strict_readiness` defaults to `true` in this chart for exactly that reason: an application with `replica_ports` configured but no explicit `readiness` section fails to load instead of silently falling back to the OTP-only check. Set `readiness: {type: otp}` on the application if an OTP boot check really is what you want, or turn `strict_readiness` off to go back to the warning-only default.
 
 ## Fleet: more than one replica
 

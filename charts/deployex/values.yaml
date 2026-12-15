@@ -88,6 +88,14 @@ deployexConfig:
   config_auto_apply: true
   monitored_app_log_stdout: true
 
+  # -- Refuses to load an application that has replica_ports configured but no explicit
+  # readiness section, instead of silently defaulting to an OTP boot check that cannot tell
+  # a broken release from a working one - see
+  # https://github.com/deployex/deployex/blob/main/guides/docs/yaml/README.md#application-readiness.
+  # Set readiness: {type: otp} on an application to keep the boot-only check as an explicit
+  # choice instead of an http or function check.
+  strict_readiness: true
+
   agent_api:
     enabled: false
     port: 5002
