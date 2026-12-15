@@ -6,7 +6,7 @@
  * None
 
 ### Enhancements
- * None
+ * [`PULL-476`](https://github.com/deployex/deployex/pull/476) Expose each app's readiness config (`type`, whether it checks application health) in the Agent API's `AppSnapshot`, and flag it as a problem on the Applications dashboard when an app has `replica_ports` configured but readiness still resolves to the implicit otp-boot-only default. Previously the only signal was a one-time log line (`PULL-440`); neither the dashboard nor the Agent API could tell
 
 ### Bug fixes
  * [`PULL-478`](https://github.com/deployex/deployex/pull/478) Bump `phoenix_live_view` to 1.2.17 to resolve two hex.audit advisories (CVE-2026-147458, CVE-2026-144882), pulling in matching patch bumps of `phoenix`, `bandit`, `plug` and `websock`

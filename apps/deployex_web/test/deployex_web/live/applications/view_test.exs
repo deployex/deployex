@@ -225,6 +225,45 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
              View.apps([app([child(%{status: :starting})], %{readiness: readiness})], %{}, @now)
   end
 
+  test "flags readiness as a problem only for the default otp check on an app with ports configured" do
+    ports = [%{key: "PORT", base: 4000}]
+    child = child(%{})
+
+    # otp with no function, and ports configured: the risky default from #437
+    assert [
+             %{
+               problems: [
+                 "readiness only checks that the app booted, not that it can serve a request"
+               ]
+             }
+           ] =
+             View.apps(
+               [app([child], %{ports: ports, readiness: %Readiness{type: :otp}})],
+               %{},
+               @now
+             )
+
+    # the same default, but nothing in ports to answer HTTP on: nothing to check, no problem
+    assert [%{problems: []}] =
+             View.apps([app([child], %{ports: [], readiness: %Readiness{type: :otp}})], %{}, @now)
+
+    # an explicit otp function, or http, both check the application itself: no problem
+    function_readiness = %Readiness{type: :otp, function: {MyApp, :ready?, 0}}
+    http_readiness = %Readiness{type: :http, port_key: "PORT", path: "/ready"}
+
+    assert [%{problems: []}] =
+             View.apps([app([child], %{ports: ports, readiness: function_readiness})], %{}, @now)
+
+    assert [%{problems: []}] =
+             View.apps([app([child], %{ports: ports, readiness: http_readiness})], %{}, @now)
+  end
+
+  test "a readiness problem on its own still raises severity above 0" do
+    ports = [%{key: "PORT", base: 4000}]
+
+    assert severity(app([child(%{})], %{ports: ports, readiness: %Readiness{type: :otp}})) == 1
+  end
+
   test "a running instance shows a liveness probe that fails, and one already reported" do
     :ets.new(:deployex_liveness_data, [:set, :public, :named_table])
     %{sname: sname} = instance = child(%{})
