@@ -8,6 +8,13 @@ env:
   MIX_ENV: test
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   SHELL: /usr/bin/bash
+  # erlexec ships a precompiled exec-port binary fetched from GitHub releases; it is built
+  # against whichever glibc GitHub's floating "ubuntu-latest" runner happened to have on the
+  # day erlexec cut that release, not against the pinned ubuntu-24.04 this job runs on. A
+  # mismatch compiles fine here (mix compile never runs the binary) and only breaks at boot
+  # in production. Force a source build instead, so CI exercises the same path production
+  # ships.
+  REBUILD_ERLEXEC: "1"
 
 jobs:
   setup:

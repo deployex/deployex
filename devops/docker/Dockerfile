@@ -11,7 +11,12 @@ FROM ${BUILDER_IMAGE} AS builder
 RUN apt-get update -y && apt-get install -y build-essential git libcap-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-ENV MIX_ENV=prod
+# erlexec ships a precompiled exec-port binary fetched from GitHub releases; it is built
+# against whichever glibc GitHub's floating "ubuntu-latest" runner happened to have on the
+# day erlexec cut that release, not against this image's. Force a source build instead, so
+# exec-port always links against the same glibc this image (and the runner stage) ships.
+ENV MIX_ENV=prod \
+    REBUILD_ERLEXEC=1
 RUN mix local.hex --force && mix local.rebar --force
 COPY . .
 RUN mix do deps.get + compile

@@ -27,6 +27,12 @@ env:
   BASENAME: deployex
   MIX_ENV: prod
   RETENTION_DAYS: 7
+  # erlexec ships a precompiled exec-port binary fetched from GitHub releases; it is built
+  # against whichever glibc GitHub's floating "ubuntu-latest" runner happened to have on the
+  # day erlexec cut that release, not against the pinned ubuntu-24.04 this job runs on. Force
+  # a source build instead, so exec-port always matches this runner's glibc, for both the
+  # FROM and TARGET release builds below.
+  REBUILD_ERLEXEC: "1"
 
 jobs:
   generate_release:
