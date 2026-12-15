@@ -114,6 +114,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
     tls = tls(status, @tls_warn_days)
     crashes = recent_crashes(instances, now)
     unreachable = for %{running: true, otp: :not_connected} = instance <- instances, do: instance
+    readiness_problem = readiness_problem(status)
 
     problems =
       Enum.map(tls, & &1.text) ++
@@ -124,7 +125,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
         ) ++
         Enum.map(unreachable, &"#{&1.sname} runs, but DeployEx cannot connect to it over OTP") ++
         crashes ++
-        readiness_problem(status)
+        readiness_problem
 
     ghosted = ghosted(status, instances)
     alert = alert(status, ghosted, running)
@@ -147,7 +148,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
       deploy: deploy(status, ghosted, now),
       alert: alert,
       urgent: urgent(tls, instances, unreachable),
-      severity: severity(alert, instances, tls, crashes ++ unreachable),
+      severity: severity(alert, instances, tls, crashes ++ unreachable, readiness_problem),
       notes: notes(status, instances),
       config_line: config_line(status),
       certificates: certificates(status),
@@ -442,14 +443,14 @@ defmodule DeployexWeb.ApplicationsLive.View do
   # How bad an app's state is, for the attention list: 4 down, 3 at a restart threshold or a TLS
   # certificate within 7 days, 2 a failed version, a crash, no OTP connection or a limit warning, 1 the
   # rest, 0 nothing
-  defp severity(alert, instances, tls, failures) do
+  defp severity(alert, instances, tls, failures, readiness_problem) do
     levels = for instance <- instances, limit <- instance.limits, do: limit.level
 
     cond do
       match?(%{blocking: true}, alert) -> 4
       near_restart?(levels, tls) -> 3
       failing?(alert, failures, levels) -> 2
-      any_problem?(alert, tls, instances) -> 1
+      any_problem?(alert, tls, readiness_problem, instances) -> 1
       true -> 0
     end
   end
@@ -461,8 +462,8 @@ defmodule DeployexWeb.ApplicationsLive.View do
       match?(%{tone: :error}, alert) or match?(%{kind: :ghosted}, alert) or failures != [] or
         1 in levels
 
-  defp any_problem?(nil, [], instances), do: Enum.any?(instances, &(&1.warnings != []))
-  defp any_problem?(_alert, _tls, _instances), do: true
+  defp any_problem?(nil, [], [], instances), do: Enum.any?(instances, &(&1.warnings != []))
+  defp any_problem?(_alert, _tls, _readiness_problem, _instances), do: true
 
   # The TLS certificates of the app that expire within the given days
   defp tls(status, within) do

@@ -258,6 +258,12 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
              View.apps([app([child], %{ports: ports, readiness: http_readiness})], %{}, @now)
   end
 
+  test "a readiness problem on its own still raises severity above 0" do
+    ports = [%{key: "PORT", base: 4000}]
+
+    assert severity(app([child(%{})], %{ports: ports, readiness: %Readiness{type: :otp}})) == 1
+  end
+
   test "a running instance shows a liveness probe that fails, and one already reported" do
     :ets.new(:deployex_liveness_data, [:set, :public, :named_table])
     %{sname: sname} = instance = child(%{})
