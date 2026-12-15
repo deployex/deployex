@@ -950,6 +950,8 @@ defmodule Foundation.Yaml do
   end
 
   defp parse_application(data, strict_readiness) do
+    replica_ports = parse_ports(data["replica_ports"])
+
     %Foundation.Yaml.Application{
       name: data["name"],
       language: data["language"] || @default_language,
@@ -959,15 +961,15 @@ defmodule Foundation.Yaml do
       deploy_schedule_interval_ms:
         data["deploy_schedule_interval_ms"] || @default_deploy_schedule_interval_ms,
       shutdown_timeout_ms: parse_shutdown_timeout_ms(data["shutdown_timeout_ms"]),
-      replica_ports: parse_ports(data["replica_ports"]),
+      replica_ports: replica_ports,
       env: parse_env(data["env"]),
       monitoring: parse_monitoring_list(data["monitoring"], &parse_application_monitoring_type/1),
       certificates: parse_certificates(data["certificates"]),
       secrets: parse_application_secrets(data["secrets"]),
       readiness:
         data["readiness"]
+        |> check_strict_readiness(data["name"], replica_ports, strict_readiness)
         |> warn_if_readiness_unset(data["name"])
-        |> check_strict_readiness(data["name"], data["replica_ports"], strict_readiness)
         |> parse_readiness()
         |> check_probe_port("readiness", data)
         |> check_readiness_function(data["language"] || @default_language),
@@ -1043,15 +1045,17 @@ defmodule Foundation.Yaml do
   # With strict_readiness on, an app that answers HTTP (replica_ports configured) must say
   # what counts as ready, instead of silently defaulting to an OTP boot check that cannot
   # tell a broken release from a working one. readiness: {type: otp} is still accepted -
-  # it just has to be written, not left absent
-  defp check_strict_readiness(nil, name, replica_ports, true)
-       when replica_ports not in [nil, []] do
+  # it just has to be written, not left absent. Takes the already-parsed replica_ports
+  # (not the raw YAML value) so "configured" means the same thing here as it does for the
+  # replica_ports field itself
+  defp check_strict_readiness(nil, name, replica_ports, true) when replica_ports != [] do
     label = if blank?(name), do: "an application with no name set", else: name
 
     raise(
       "#{label}: readiness is required because strict_readiness is enabled and " <>
         "replica_ports is configured. Set a readiness section (http or an otp function), " <>
-        "or readiness: {type: otp} to keep the boot-only check as an explicit choice."
+        "set readiness: {type: otp} to keep the boot-only check as an explicit choice, " <>
+        "or set strict_readiness: false to go back to the warning-only default."
     )
   end
 

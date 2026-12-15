@@ -1798,6 +1798,47 @@ defmodule Foundation.YamlTest do
       end
     end
 
+    test "raises without first logging the misleading readiness-unset warning" do
+      path = strict_readiness_yaml(@yaml_aws_default)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        log =
+          capture_log(fn ->
+            assert_raise RuntimeError,
+                         ~r/myphoenixapp: readiness is required because strict_readiness is enabled/,
+                         fn -> Yaml.load() end
+          end)
+
+        refute log =~ "myphoenixapp: no readiness configured"
+      end
+    end
+
+    test "does not raise when replica_ports is present but parses to no ports" do
+      path =
+        Path.join(
+          System.tmp_dir!(),
+          "deployex-strict-readiness-empty-ports-#{System.unique_integer([:positive])}.yaml"
+        )
+
+      content =
+        @yaml_deployex_aws_no_replica_ports
+        |> File.read!()
+        |> String.replace("# optional - replica_ports:\n", "    replica_ports: {}\n")
+
+      File.write!(path, "strict_readiness: true\n" <> content)
+      on_exit(fn -> File.rm(path) end)
+
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> path end]}
+      ]) do
+        {:ok, %{applications: [app | _rest]}} = Yaml.load()
+
+        assert app.replica_ports == []
+      end
+    end
+
     test "does not raise for an app with no replica_ports configured" do
       path = strict_readiness_yaml(@yaml_deployex_aws_no_replica_ports)
 
