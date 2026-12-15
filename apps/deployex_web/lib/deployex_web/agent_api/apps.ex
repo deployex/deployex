@@ -9,6 +9,7 @@ defmodule DeployexWeb.AgentApi.Apps do
   alias Deployer.HotUpgrade.Relup
   alias Deployer.Status
   alias Foundation.Catalog
+  alias Foundation.Yaml.Readiness
 
   @type snapshot :: map()
 
@@ -167,9 +168,27 @@ defmodule DeployexWeb.AgentApi.Apps do
       mode: Map.get(config, :mode),
       manual_version: manual_version(config),
       ghosted_versions: ghosted |> newest_first() |> Enum.map(& &1.version),
+      readiness: readiness(app.readiness),
       instances: Enum.map(app.children, &instance/1)
     }
   end
+
+  # DeployEx itself has no readiness config; never reached today since only monitored apps
+  # go through this snapshot, kept so a nil is never silently stringified instead
+  defp readiness(nil), do: nil
+
+  defp readiness(%Readiness{} = readiness) do
+    %{
+      type: readiness.type,
+      checks_application_health: checks_application_health?(readiness)
+    }
+  end
+
+  # Whether the probe can tell a release that boots from one that is actually serving -
+  # the gap a release that boots but answers every request with an error falls through
+  defp checks_application_health?(%Readiness{type: :http}), do: true
+  defp checks_application_health?(%Readiness{type: :otp, function: function}), do: function != nil
+  defp checks_application_health?(%Readiness{type: :timeout}), do: false
 
   @doc """
   Returns the monitored app with the given name. The name is checked against the monitored

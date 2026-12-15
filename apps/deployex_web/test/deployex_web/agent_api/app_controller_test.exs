@@ -43,6 +43,7 @@ defmodule DeployexWeb.AgentApi.AppControllerTest do
                "mode" => "automatic",
                "manual_version" => nil,
                "ghosted_versions" => ["4.5.7"],
+               "readiness" => %{"type" => "otp", "checks_application_health" => false},
                "instances" => [instance]
              } = app
 
@@ -60,6 +61,27 @@ defmodule DeployexWeb.AgentApi.AppControllerTest do
                "started_at" => "2026-10-20T08:00:00Z",
                "ports" => [%{"key" => "PORT", "port" => 5678}]
              }
+    end
+
+    test "flags readiness as checking application health for http and otp+function, not plain otp or timeout",
+         %{conn: conn} do
+      readiness_cases = [
+        {%Foundation.Yaml.Readiness{type: :otp}, false},
+        {%Foundation.Yaml.Readiness{type: :otp, function: {MyApp, :ready?, 0}}, true},
+        {%Foundation.Yaml.Readiness{type: :http, port_key: "PORT", path: "/ready"}, true},
+        {%Foundation.Yaml.Readiness{type: :timeout}, false}
+      ]
+
+      for {readiness, expected} <- readiness_cases do
+        stub_status(
+          {:ok, [FixtureStatus.deployex(), FixtureStatus.application(%{readiness: readiness})]}
+        )
+
+        assert %{"readiness" => %{"type" => type, "checks_application_health" => ^expected}} =
+                 conn |> get("/v1/apps/test_app") |> json_response(200)
+
+        assert type == Atom.to_string(readiness.type)
+      end
     end
 
     test "returns 503 when the status server does not answer", %{conn: conn} do
