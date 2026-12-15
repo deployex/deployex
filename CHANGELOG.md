@@ -1,5 +1,16 @@
 # CHANGELOG (1.0.X)
 
+## 1.0.2 ()
+
+### Backwards incompatible changes
+ * None
+
+### Enhancements
+ * None
+
+### Bug fixes
+ * [`PULL-478`](https://github.com/deployex/deployex/pull/478) Bump `phoenix_live_view` to 1.2.17 to resolve two hex.audit advisories (CVE-2026-147458, CVE-2026-144882), pulling in matching patch bumps of `phoenix`, `bandit`, `plug` and `websock`
+
 ## 1.0.1 🚀 (2026-12-11)
 
 ### Backwards incompatible changes
