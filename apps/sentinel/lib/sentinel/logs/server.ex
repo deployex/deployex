@@ -21,6 +21,15 @@ defmodule Sentinel.Logs.Server do
   @one_minute_in_milliseconds 60_000
   @retention_data_delete_interval :timer.minutes(1)
 
+  # :new_deploy fires as soon as a deployment starts, before the OS process exists, so the
+  # log files maybe_init_log_table/1 waits for are not there yet. Retried a few times, a beat
+  # apart, so a real instance that is merely slow to boot (contended CPU, many concurrent
+  # deploys) is not mistaken for one that never produces logs at all - see
+  # "Check no Terminal is created if there is no log file" in the test file, which relies on
+  # a sname that stays without log files forever still being given up on.
+  @new_deploy_retry_delay_ms 500
+  @new_deploy_max_attempts 10
+
   @type t :: %__MODULE__{
           snames: [String.t()],
           sname_logs_tables: map(),
@@ -136,23 +145,12 @@ defmodule Sentinel.Logs.Server do
     {:noreply, state}
   end
 
-  def handle_info(
-        {:new_deploy, source_node, sname},
-        %{sname_logs_tables: sname_logs_tables, expected_snames: expected_snames} = state
-      ) do
-    with true <- source_node == Node.self(),
-         false <- sname in expected_snames,
-         table when not is_nil(table) <- maybe_init_log_table(sname) do
-      {:noreply,
-       %{
-         state
-         | sname_logs_tables: Map.put(sname_logs_tables, sname, table),
-           expected_snames: expected_snames ++ [sname]
-       }}
-    else
-      _error ->
-        {:noreply, state}
-    end
+  def handle_info({:new_deploy, source_node, sname}, state) do
+    handle_new_deploy(source_node, sname, @new_deploy_max_attempts, state)
+  end
+
+  def handle_info({:retry_new_deploy, source_node, sname, attempts_left}, state) do
+    handle_new_deploy(source_node, sname, attempts_left, state)
   end
 
   def handle_info({:nodeup, _node}, state) do
@@ -373,6 +371,35 @@ defmodule Sentinel.Logs.Server do
       logs_topic(reporter, log_type),
       {:logs_new_data, reporter, log_type, data}
     )
+  end
+
+  defp handle_new_deploy(source_node, sname, attempts_left, state) do
+    %{sname_logs_tables: sname_logs_tables, expected_snames: expected_snames} = state
+
+    with true <- source_node == Node.self(),
+         false <- sname in expected_snames,
+         table when not is_nil(table) <- maybe_init_log_table(sname) do
+      {:noreply,
+       %{
+         state
+         | sname_logs_tables: Map.put(sname_logs_tables, sname, table),
+           expected_snames: expected_snames ++ [sname]
+       }}
+    else
+      nil ->
+        if attempts_left > 1 do
+          Process.send_after(
+            self(),
+            {:retry_new_deploy, source_node, sname, attempts_left - 1},
+            @new_deploy_retry_delay_ms
+          )
+        end
+
+        {:noreply, state}
+
+      _not_for_us_or_already_known ->
+        {:noreply, state}
+    end
   end
 
   defp maybe_init_log_table(sname) do

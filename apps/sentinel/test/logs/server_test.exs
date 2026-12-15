@@ -394,6 +394,32 @@ defmodule Sentinel.Logs.ServerTest do
     end
   end
 
+  test "An instance whose log files are not ready yet when :new_deploy fires is retried",
+       %{pid: pid} do
+    test_pid = self()
+    new_sname = Catalog.create_sname("myelixir")
+
+    with_mock Terminal,
+      new: fn %Terminal{metadata: %{sname: ^new_sname, type: type}} ->
+        send(test_pid, {:terminal_created, type})
+        :ok
+      end do
+      # :new_deploy fires as soon as the deployment starts, before the OS process (and the
+      # log files maybe_init_log_table/1 waits for) exist - Catalog.setup_new_node/1, which
+      # creates them, is deliberately not called yet
+      send(pid, {:new_deploy, Node.self(), new_sname})
+
+      assert [] == Server.get_types_by_sname(new_sname)
+      refute_receive {:terminal_created, _}, 200
+
+      # The files appear only now, same as the OS process actually starting a beat later
+      Catalog.setup_new_node(new_sname)
+
+      assert_receive {:terminal_created, "stdout"}, 2_000
+      assert_receive {:terminal_created, "stderr"}, 2_000
+    end
+  end
+
   test "Check no Terminal is created if there is no log file", %{
     fake_sname: fake_sname,
     sname: sname,
