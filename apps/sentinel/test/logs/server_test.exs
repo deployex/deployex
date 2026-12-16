@@ -153,6 +153,54 @@ defmodule Sentinel.Logs.ServerTest do
     assert sname in snames
   end
 
+  test "stop_tailing_for_app/1 stops the terminal and forgets the sname", %{
+    sname: sname,
+    pid: pid
+  } do
+    %{name: app_name} = Catalog.node_info(sname)
+    test_pid = self()
+
+    assert sname in Server.list_active_snames()
+
+    with_mock Terminal,
+      async_terminate: fn terminal_pid -> send(test_pid, {:terminated, terminal_pid}) end do
+      assert :ok = Server.stop_tailing_for_app(app_name)
+
+      assert_receive {:terminated, _pid}, 1_000
+      assert_receive {:terminated, _pid}, 1_000
+    end
+
+    refute sname in Server.list_active_snames()
+    assert [] == Server.get_types_by_sname(sname)
+    refute Map.has_key?(:sys.get_state(pid).sname_logs_tables, sname)
+    refute Map.has_key?(:sys.get_state(pid).sname_terminal_pids, sname)
+  end
+
+  test "stop_tailing_for_app/1 leaves other apps' tailing untouched", %{sname: sname, pid: pid} do
+    other_sname = Catalog.create_sname("myerlang")
+
+    :sys.replace_state(pid, fn state ->
+      [{"registry-snames", registered}] = :ets.lookup(:logs_storage_table, "registry-snames")
+      :ets.insert(:logs_storage_table, {"registry-snames", [other_sname | registered]})
+
+      %{
+        state
+        | expected_snames: [other_sname | state.expected_snames],
+          sname_logs_tables: Map.put(state.sname_logs_tables, other_sname, :some_table),
+          sname_terminal_pids: Map.put(state.sname_terminal_pids, other_sname, [self(), self()])
+      }
+    end)
+
+    assert other_sname in Server.list_active_snames()
+
+    with_mock Terminal, async_terminate: fn terminal_pid -> terminal_pid end do
+      assert :ok = Server.stop_tailing_for_app("myerlang")
+    end
+
+    refute other_sname in Server.list_active_snames()
+    assert sname in Server.list_active_snames()
+  end
+
   test "list_data_by_sname_key/3", %{sname: sname, pid: pid} do
     log_type = "new-log-type"
     Server.subscribe_for_new_logs(sname, log_type)
@@ -386,7 +434,7 @@ defmodule Sentinel.Logs.ServerTest do
     with_mock Terminal,
       new: fn %Terminal{options: options, metadata: %{type: type}} ->
         send(test_pid, {:terminal_created, type, options})
-        :ok
+        {:ok, self()}
       end do
       send(pid, {:new_deploy, Node.self(), new_sname})
 
@@ -403,7 +451,7 @@ defmodule Sentinel.Logs.ServerTest do
     with_mock Terminal,
       new: fn %Terminal{metadata: %{sname: ^new_sname, type: type}} ->
         send(test_pid, {:terminal_created, type})
-        :ok
+        {:ok, self()}
       end do
       # :new_deploy fires as soon as the deployment starts, before the OS process (and the
       # log files maybe_init_log_table/1 waits for) exist - Catalog.setup_new_node/1, which
@@ -430,7 +478,7 @@ defmodule Sentinel.Logs.ServerTest do
     with_mock Terminal,
       new: fn %Terminal{metadata: %{sname: ^new_sname, type: type}} ->
         send(test_pid, {:terminal_created, type})
-        :ok
+        {:ok, self()}
       end do
       # Same race a replayed PubSub broadcast would cause: a second :new_deploy for an
       # sname whose first retry chain is still waiting on its log files
@@ -517,7 +565,7 @@ defmodule Sentinel.Logs.ServerTest do
 
     test_pid = self()
 
-    with_mock Terminal, new: fn %Terminal{} -> :ok end do
+    with_mock Terminal, new: fn %Terminal{} -> {:ok, self()} end do
       {:ok, pid} = Server.start_link(data_retention_period: :timer.minutes(1))
       send(test_pid, {:server_pid, pid})
       send(pid, {:new_deploy, node_self, sname})
@@ -550,7 +598,7 @@ defmodule Sentinel.Logs.ServerTest do
 
     # Start with retention disabled (nil)
     {:ok, pid} =
-      with_mock Host.Terminal, new: fn %Host.Terminal{} -> :ok end do
+      with_mock Host.Terminal, new: fn %Host.Terminal{} -> {:ok, self()} end do
         Server.start_link(data_retention_period: nil)
       end
 

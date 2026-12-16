@@ -32,7 +32,11 @@ defmodule Sentinel.Config.WatcherApplyTest do
       {Certificate, [], [stop_certificate_manager: fn _name -> :ok end]},
       {Engine.Worker, [], [updated_state_values: fn _name, _map_values -> :ok end]},
       {Sentinel.Watchdog, [], [reset_app_statistics: fn _name -> :ok end]},
-      {Sentinel.Logs, [], [update_data_retention_period: fn _new_value -> :ok end]},
+      {Sentinel.Logs, [],
+       [
+         update_data_retention_period: fn _new_value -> :ok end,
+         stop_tailing_for_app: fn _name -> :ok end
+       ]},
       {Application, [:passthrough], [put_all_env: fn _config_updates -> :ok end]}
     ]) do
       log =
