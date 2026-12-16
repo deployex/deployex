@@ -7,6 +7,11 @@ its mode. It is off by default.
 The HTTP resources below are also described as an [OpenAPI document](openapi.yaml), for a generated client or an agent that
 reads the API from its schema instead of this guide.
 
+The [agent-api-mcp](https://github.com/deployex/agent-api-mcp) server wraps every resource below one-to-one as an MCP tool,
+plus `check_rollout`, which polls every configured host the way a deploy pipeline would (see
+["Check a rollout from a pipeline"](#check-a-rollout-from-a-pipeline)). An MCP client points at it with the same token as any
+other caller.
+
 ## Turn it on
 
 1. Make a token and its entry:

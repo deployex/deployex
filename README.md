@@ -133,7 +133,7 @@ What DeployEx adds to it is in [Hot-Upgrades](guides/docs/hot-upgrades/README.md
   - The admin user and its password.
   - GitHub sign-in, for the emails and domains of an allow-list.
   - Cloudflare Access, with the groups of your identity provider.
-- Provides an [API for agents and pipelines](guides/docs/agent-api/README.md), with tokens and scopes.
+- Provides an [API for agents and pipelines](guides/docs/agent-api/README.md), with tokens and scopes, also reachable as MCP tools via [agent-api-mcp](https://github.com/deployex/agent-api-mcp) and [observer-web-mcp](https://github.com/deployex/observer-web-mcp).
 - Allows setting a previously configured version in the UI, enabling DeployEx to enforce deployment of a specific version.
 - Supports individual application restarts via the UI, including DeployEx itself.
 - Shows the URLs each connected application is serving on, read from the application itself.
