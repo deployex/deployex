@@ -8,6 +8,7 @@ defmodule DeployexWeb.HotUpgradeLive do
   alias Deployer.Github
   alias Deployer.HotUpgrade
   alias Deployer.HotUpgrade.Progress
+  alias DeployexWeb.Audit
   alias DeployexWeb.Guides
   alias DeployexWeb.Helper
   alias DeployexWeb.HostTime
@@ -681,10 +682,16 @@ defmodule DeployexWeb.HotUpgradeLive do
   def handle_event(
         "hotupgrade-execute",
         _params,
-        %{assigns: %{downloaded_release: release}} = socket
+        %{assigns: %{downloaded_release: release, current_user: user}} = socket
       ) do
     case HotUpgrade.deployex_execute(release.download_path, sync_execution: false) do
       :ok ->
+        Audit.log(user, "hotupgrade_execute",
+          sname: release.name,
+          from: to_string(release.from_version),
+          to: to_string(release.to_version)
+        )
+
         progress = %Progress{
           sname: release.name,
           from_version: to_string(release.from_version),

@@ -7,6 +7,7 @@ defmodule DeployexWeb.TerminalLive do
   use DeployexWeb, :live_view
 
   alias Deployer.Monitor
+  alias DeployexWeb.Audit
   alias DeployexWeb.Instances
   alias DeployexWeb.Shell
   alias DeployexWeb.UI.Icons
@@ -363,10 +364,16 @@ defmodule DeployexWeb.TerminalLive do
     end
   end
 
-  def handle_event("new", %{"target" => target}, %{assigns: %{user: user}} = socket) do
+  def handle_event(
+        "new",
+        %{"target" => target},
+        %{assigns: %{user: user, current_user: current_user}} = socket
+      ) do
     case Shell.open(user, target) do
       # A session that opens clears the error of one that could not
       {:ok, _session} ->
+        Audit.log(current_user, "open_terminal", target: target)
+
         {:noreply,
          socket
          |> clear_flash(:error)

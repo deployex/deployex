@@ -109,8 +109,13 @@ defmodule DeployexWeb.Terminal.IndexTest do
   } do
     {:ok, view, _html} = live(conn, ~p"/terminal")
 
-    view |> element("#new-host") |> render_click()
-    assert_patch(view, ~p"/terminal?target=host")
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        view |> element("#new-host") |> render_click()
+        assert_patch(view, ~p"/terminal?target=host")
+      end)
+
+    assert log =~ ~s(Dashboard: user=admin action=open_terminal target="host")
 
     html = render(view)
     assert html =~ "tmux on host · user"

@@ -318,9 +318,16 @@ defmodule DeployexWeb.HotUpgrade.UploadTest do
 
         download_file(live, "deployex-3.0.0.tar.gz")
         live |> element("#hotupgrade-apply-deployex", "Apply Hot Upgrade") |> render_click()
-        live |> element("#hotupgrade-execute", "Apply hot upgrade") |> render_click()
 
-        assert_receive :upgrade_executed, 1_000
+        log =
+          ExUnit.CaptureLog.capture_log(fn ->
+            live |> element("#hotupgrade-execute", "Apply hot upgrade") |> render_click()
+            assert_receive :upgrade_executed, 1_000
+          end)
+
+        assert log =~
+                 ~s(Dashboard: user=admin action=hotupgrade_execute sname="deployex" from="1.0.0" to="1.1.0")
+
         assert_patch(live, ~p"/hotupgrade")
 
         html = render(live)

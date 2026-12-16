@@ -250,9 +250,17 @@ defmodule DeployexWeb.Applications.IndexTest do
 
     # The confirmation clears it at once, so a page that closes next does not lose it
     view |> element("#app-myerlangapp-clear-ghosted") |> render_click()
-    html = view |> element("#app-myerlangapp-clear-ghosted-confirm") |> render_click()
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        html = view |> element("#app-myerlangapp-clear-ghosted-confirm") |> render_click()
+        assert html =~ "Cleared ghosted 4.6.0"
+      end)
+
+    assert log =~
+             ~s(Dashboard: user=admin action=remove_ghosted app="myerlangapp" version="4.6.0")
+
     assert_received :removed
-    assert html =~ "Cleared ghosted 4.6.0"
 
     send(view.pid, {:clear_shown, "myerlangapp"})
     assert render(view) =~ "4.6.0 failed and is ghosted"
@@ -405,10 +413,15 @@ defmodule DeployexWeb.Applications.IndexTest do
     refute html =~ "Restart myphoenixapp-abc123?"
 
     view |> element("#instance-myphoenixapp-abc123-restart") |> render_click()
-    html = view |> element("#instance-myphoenixapp-abc123-restart-confirm") |> render_click()
 
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        html = view |> element("#instance-myphoenixapp-abc123-restart-confirm") |> render_click()
+        assert html =~ "Restart sent"
+      end)
+
+    assert log =~ ~s(Dashboard: user=admin action=restart_instance sname="myphoenixapp-abc123")
     assert_receive :restarted
-    assert html =~ "Restart sent"
 
     # The note goes after a few seconds
     send(view.pid, {:clear_sent, "myphoenixapp-abc123"})
@@ -427,8 +440,13 @@ defmodule DeployexWeb.Applications.IndexTest do
     html = view |> element("#app-myphoenixapp-restart-all") |> render_click()
     assert html =~ "Restart every instance of myphoenixapp?"
 
-    html = view |> element("#app-myphoenixapp-restart-all-confirm") |> render_click()
-    assert html =~ "Restarting every instance of myphoenixapp"
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        html = view |> element("#app-myphoenixapp-restart-all-confirm") |> render_click()
+        assert html =~ "Restarting every instance of myphoenixapp"
+      end)
+
+    assert log =~ ~s(Dashboard: user=admin action=restart app="myphoenixapp")
   end
 
   @tag :capture_log
@@ -464,9 +482,13 @@ defmodule DeployexWeb.Applications.IndexTest do
     # The DeployEx process this test runs in is not the one the kill looks for
     stub(Host.CommanderMock, :run, fn _command, _options -> {:ok, []} end)
 
-    assert ExUnit.CaptureLog.capture_log(fn ->
-             view |> element("#host-restart-confirm") |> render_click()
-           end) =~ "Deployex was requested to terminate"
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        view |> element("#host-restart-confirm") |> render_click()
+      end)
+
+    assert log =~ "Deployex was requested to terminate"
+    assert log =~ "Dashboard: user=admin action=restart_deployex"
 
     refute render(view) =~ "Restart DeployEx?"
   end

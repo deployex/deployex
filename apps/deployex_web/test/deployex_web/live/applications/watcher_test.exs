@@ -187,7 +187,9 @@ defmodule DeployexWeb.Applications.WatcherTest do
     assert has_element?(liveview, "#yaml-config-changes-escape")
     assert has_element?(liveview, "#yaml-config-changes-apply")
 
-    assert liveview |> element("#yaml-config-changes-apply") |> render_click()
+    assert ExUnit.CaptureLog.capture_log(fn ->
+             liveview |> element("#yaml-config-changes-apply") |> render_click()
+           end) =~ "Dashboard: user=admin action=apply_config_changes"
 
     send(liveview.pid, {:watcher_config_new, Node.self(), nil})
 
