@@ -632,6 +632,13 @@ defmodule Sentinel.Config.Watcher do
 
                   :ok
 
+                # Both are read from Catalog.applications() at the point they are used -
+                # shutdown_timeout_ms when the application is stopped, crash_dump when its
+                # OS process is started - not from Deployer.Engine.Worker's state, which
+                # has no field for either, so there is nothing to push into it here
+                {field, _change} when field in [:shutdown_timeout_ms, :crash_dump] ->
+                  :ok
+
                 {field, %{old: _old, new: new}} ->
                   # NOTE: the application restat occurs based on the field change
                   Engine.Worker.updated_state_values(name, Map.put(%{}, field, new))
