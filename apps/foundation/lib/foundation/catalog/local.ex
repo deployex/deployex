@@ -12,6 +12,7 @@ defmodule Foundation.Catalog.Local do
   @behaviour Foundation.Catalog.Adapter
 
   @token_table :tokens
+  @applications_table :applications_by_name
   @deployex_name "deployex"
   @deployex_sname "deployex"
   @nohost_sname "nonode"
@@ -29,6 +30,9 @@ defmodule Foundation.Catalog.Local do
   @impl true
   def init(_attrs) do
     :ets.new(@token_table, [:set, :protected, :named_table])
+    # :public, not :protected like @token_table, because setup_all_apps/0 (the only writer)
+    # is a plain function called directly by any process, not routed through this GenServer
+    :ets.new(@applications_table, [:set, :public, :named_table])
 
     setup_all_apps()
 
@@ -101,8 +105,18 @@ defmodule Foundation.Catalog.Local do
     File.mkdir_p!(crash_dump_dir())
     Application.put_env(:observer_web, :crashdump_dirs, [crash_dump_dir()])
 
+    apps = applications()
+
+    # node_info/1 is called once per instance every time a page lists several of them (the
+    # Logs and Terminal pages, for one), so caching the applications by name here turns that
+    # listing O(apps + instances) instead of O(apps * instances). Rebuilt on every call to
+    # setup_all_apps/0, the same place that already reacts to the application list, which
+    # also covers a config reload changing it while running
+    :ets.delete_all_objects(@applications_table)
+    :ets.insert(@applications_table, Enum.map(apps, &{&1.name, &1}))
+
     # Applications
-    Enum.each(applications(), fn %{name: name} -> setup_new_app(name) end)
+    Enum.each(apps, fn %{name: name} -> setup_new_app(name) end)
     # Deployex
     setup_new_app(@deployex_name)
 
@@ -159,27 +173,6 @@ defmodule Foundation.Catalog.Local do
   @impl true
   def applications, do: Application.fetch_env!(:foundation, :applications)
 
-  # node_info/1 is called once per instance every time a page lists several of them (the
-  # Logs and Terminal pages, for one), so a linear Enum.find/2 here turns that listing
-  # O(apps * instances) instead of O(apps + instances). applications() returns a copy of
-  # the application env on every read, so the cache is kept beside the list it was built
-  # from and rebuilt whenever that list no longer matches, which also covers a config
-  # reload changing the application list while running
-  @applications_by_name_key {__MODULE__, :applications_by_name}
-  defp applications_by_name do
-    apps = applications()
-
-    case :persistent_term.get(@applications_by_name_key, nil) do
-      {^apps, by_name} ->
-        by_name
-
-      _ ->
-        by_name = Map.new(apps, &{&1.name, &1})
-        :persistent_term.put(@applications_by_name_key, {apps, by_name})
-        by_name
-    end
-  end
-
   @impl true
   def create_sname(name) do
     suffix = Common.random_small_alphanum()
@@ -197,8 +190,8 @@ defmodule Foundation.Catalog.Local do
     parse_sname = fn sname, node, hostname ->
       case String.split(sname, ["-"]) do
         [name, suffix] ->
-          case Map.fetch(applications_by_name(), name) do
-            {:ok, %{language: language}} ->
+          case :ets.lookup(@applications_table, name) do
+            [{^name, %{language: language}}] ->
               %Catalog.Node{
                 node: node,
                 sname: sname,
