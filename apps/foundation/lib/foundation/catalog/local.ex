@@ -105,20 +105,28 @@ defmodule Foundation.Catalog.Local do
     File.mkdir_p!(crash_dump_dir())
     Application.put_env(:observer_web, :crashdump_dirs, [crash_dump_dir()])
 
-    apps = applications()
-
-    # node_info/1 is called once per instance every time a page lists several of them (the
-    # Logs and Terminal pages, for one), so caching the applications by name here turns that
-    # listing O(apps + instances) instead of O(apps * instances). Rebuilt on every call to
-    # setup_all_apps/0, the same place that already reacts to the application list, which
-    # also covers a config reload changing it while running
-    :ets.delete_all_objects(@applications_table)
-    :ets.insert(@applications_table, Enum.map(apps, &{&1.name, &1}))
+    refresh_applications_cache()
 
     # Applications
-    Enum.each(apps, fn %{name: name} -> setup_new_app(name) end)
+    Enum.each(applications(), fn %{name: name} -> setup_new_app(name) end)
     # Deployex
     setup_new_app(@deployex_name)
+
+    :ok
+  end
+
+  # node_info/1 is called once per instance every time a page lists several of them (the
+  # Logs and Terminal pages, for one), so caching the applications by name here turns that
+  # listing O(apps + instances) instead of O(apps * instances). Called from setup_all_apps/0
+  # (so the cache is always built before the first node_info/1 call) and from
+  # Sentinel.Config.Watcher once it applies an :applications change, the only other place
+  # :foundation's :applications env changes while running
+  @impl true
+  def refresh_applications_cache do
+    apps = applications()
+
+    :ets.delete_all_objects(@applications_table)
+    :ets.insert(@applications_table, Enum.map(apps, &{&1.name, &1}))
 
     :ok
   end

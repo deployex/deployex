@@ -2419,6 +2419,64 @@ defmodule Sentinel.Config.WatcherTest do
     end
   end
 
+  describe "applications" do
+    @tag :capture_log
+    test "an application added by a dynamic config change resolves through node_info/1 right away" do
+      test_pid = self()
+      ref = make_ref()
+
+      new_applications = [@default_application]
+
+      original_applications = Application.get_env(:foundation, :applications)
+
+      on_exit(fn ->
+        Application.put_env(:foundation, :applications, original_applications)
+        Foundation.Catalog.Local.refresh_applications_cache()
+      end)
+
+      with_mocks([
+        {Upgradable, [],
+         [
+           from_app_env: fn -> @default_upgradable end,
+           from_yaml: fn _config ->
+             Map.merge(@default_upgradable, %{
+               config_checksum: "new_checksum",
+               applications: new_applications
+             })
+           end
+         ]},
+        {Yaml, [],
+         [
+           load: fn
+             %Yaml{config_checksum: "current_checksum"} ->
+               send(test_pid, {:handle_ref_event, ref})
+               {:ok, %Yaml{}}
+
+             _config ->
+               {:error, :unchanged}
+           end
+         ]},
+        {Deployer.Monitor, [], [init_monitor_supervisor: fn _name -> :ok end]},
+        {Deployer.Engine, [], [init_worker: fn _application -> :ok end]},
+        {Foundation.Certificate, [], [start_certificate_manager: fn _name, _certs -> :ok end]}
+      ]) do
+        # Before the application exists, so a cache that only ever gets rebuilt by
+        # setup_all_apps/0 (called at boot, never again in production) would keep serving
+        # this nil even after the application is added
+        refute Foundation.Catalog.node_info("my_new_app-abcde")
+
+        {:ok, pid} = Watcher.start_link(name: :test_applications_cache, check_interval_ms: 10)
+
+        assert_receive {:handle_ref_event, ^ref}, 1_000
+
+        assert :ok = Watcher.apply_changes(pid)
+
+        assert %Foundation.Catalog.Node{name: "my_new_app", language: "gleam", suffix: "abcde"} =
+                 Foundation.Catalog.node_info("my_new_app-abcde")
+      end
+    end
+  end
+
   describe "auth" do
     @auth %Yaml.Auth{
       provider: DeployexWeb.OAuth.Provider.GitHub,

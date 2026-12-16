@@ -24,6 +24,22 @@ defmodule Foundation.Catalog do
   def setup_all_apps, do: default().setup_all_apps()
 
   @doc """
+  Rebuilds the name-keyed cache node_info/1 looks applications up in.
+
+  setup_all_apps/0 already calls this; call it directly after any other change to the
+  :applications config (e.g. Sentinel.Config.Watcher applying a dynamic config change)
+  while DeployEx is running.
+
+    ## Examples
+
+    iex> alias Foundation.Catalog
+    ...> assert Catalog.refresh_applications_cache() == :ok
+  """
+  @impl true
+  @spec refresh_applications_cache() :: :ok
+  def refresh_applications_cache, do: default().refresh_applications_cache()
+
+  @doc """
   Ensure all directories are initialised for a new app
 
     ## Examples
