@@ -9,6 +9,7 @@ defmodule Foundation.Catalog.Adapter do
   @type bin_service :: :current | :new
 
   @callback setup_all_apps() :: :ok
+  @callback refresh_applications_cache() :: :ok
   @callback setup_new_app(String.t()) :: :ok
   @callback setup_new_node(String.t()) :: :ok
   @callback cleanup(String.t() | nil) :: :ok

@@ -12,6 +12,7 @@ defmodule Foundation.Catalog.Local do
   @behaviour Foundation.Catalog.Adapter
 
   @token_table :tokens
+  @applications_table :applications_by_name
   @deployex_name "deployex"
   @deployex_sname "deployex"
   @nohost_sname "nonode"
@@ -29,6 +30,9 @@ defmodule Foundation.Catalog.Local do
   @impl true
   def init(_attrs) do
     :ets.new(@token_table, [:set, :protected, :named_table])
+    # :public, not :protected like @token_table, because setup_all_apps/0 (the only writer)
+    # is a plain function called directly by any process, not routed through this GenServer
+    :ets.new(@applications_table, [:set, :public, :named_table])
 
     setup_all_apps()
 
@@ -101,10 +105,28 @@ defmodule Foundation.Catalog.Local do
     File.mkdir_p!(crash_dump_dir())
     Application.put_env(:observer_web, :crashdump_dirs, [crash_dump_dir()])
 
+    refresh_applications_cache()
+
     # Applications
     Enum.each(applications(), fn %{name: name} -> setup_new_app(name) end)
     # Deployex
     setup_new_app(@deployex_name)
+
+    :ok
+  end
+
+  # node_info/1 is called once per instance every time a page lists several of them (the
+  # Logs and Terminal pages, for one), so caching the applications by name here turns that
+  # listing O(apps + instances) instead of O(apps * instances). Called from setup_all_apps/0
+  # (so the cache is always built before the first node_info/1 call) and from
+  # Sentinel.Config.Watcher once it applies an :applications change, the only other place
+  # :foundation's :applications env changes while running
+  @impl true
+  def refresh_applications_cache do
+    apps = applications()
+
+    :ets.delete_all_objects(@applications_table)
+    :ets.insert(@applications_table, Enum.map(apps, &{&1.name, &1}))
 
     :ok
   end
@@ -176,9 +198,8 @@ defmodule Foundation.Catalog.Local do
     parse_sname = fn sname, node, hostname ->
       case String.split(sname, ["-"]) do
         [name, suffix] ->
-          # credo:disable-for-lines:1
-          case Enum.find(applications(), &(&1.name == name)) do
-            %{language: language} ->
+          case :ets.lookup(@applications_table, name) do
+            [{^name, %{language: language}}] ->
               %Catalog.Node{
                 node: node,
                 sname: sname,

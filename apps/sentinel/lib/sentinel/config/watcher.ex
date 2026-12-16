@@ -266,6 +266,12 @@ defmodule Sentinel.Config.Watcher do
     # Apply all configuration updates at once
     Application.put_all_env(config_updates)
 
+    # node_info/1 looks applications up in a cache Local keeps beside :foundation's
+    # :applications env; refresh it now that the new list is applied, the same way
+    # setup_all_apps/0 does at boot, so apply_post_config_changes/1 below (and anything
+    # that resolves an added application's instances afterwards) sees it
+    if Map.has_key?(summary, :applications), do: Local.refresh_applications_cache()
+
     apply_post_config_changes(summary)
 
     Logger.info("ConfigWatcher: Successfully applied configuration updates")
