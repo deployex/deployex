@@ -4,6 +4,8 @@ defmodule Sentinel.Logs.Server do
   """
   use GenServer
 
+  require Logger
+
   @behaviour Sentinel.Logs.Adapter
 
   alias Deployer.Monitor
@@ -32,17 +34,21 @@ defmodule Sentinel.Logs.Server do
 
   @type t :: %__MODULE__{
           snames: [String.t()],
+          expected_snames: [String.t()],
           sname_logs_tables: map(),
           persist_data?: boolean(),
           data_retention_period: nil | non_neg_integer(),
-          prune_timer_ref: nil | :timer.tref()
+          prune_timer_ref: nil | :timer.tref(),
+          pending_new_deploy_snames: [String.t()]
         }
 
   defstruct snames: [],
+            expected_snames: [],
             sname_logs_tables: %{},
             persist_data?: false,
             data_retention_period: nil,
-            prune_timer_ref: nil
+            prune_timer_ref: nil,
+            pending_new_deploy_snames: []
 
   ### ==========================================================================
   ### Callback functions
@@ -92,7 +98,8 @@ defmodule Sentinel.Logs.Server do
        persist_data?: persist_data?,
        sname_logs_tables: sname_logs_tables,
        data_retention_period: data_retention_period,
-       prune_timer_ref: prune_timer_ref
+       prune_timer_ref: prune_timer_ref,
+       pending_new_deploy_snames: []
      }}
   end
 
@@ -146,7 +153,19 @@ defmodule Sentinel.Logs.Server do
   end
 
   def handle_info({:new_deploy, source_node, sname}, state) do
-    handle_new_deploy(source_node, sname, @new_deploy_max_attempts, state)
+    # A duplicate :new_deploy for an sname already being retried (e.g. a replayed PubSub
+    # broadcast) must not start a second, independent retry chain racing the first one to
+    # maybe_init_log_table/1 and Terminal.new/1
+    if sname in state.pending_new_deploy_snames do
+      {:noreply, state}
+    else
+      pending = [sname | state.pending_new_deploy_snames]
+
+      handle_new_deploy(source_node, sname, @new_deploy_max_attempts, %{
+        state
+        | pending_new_deploy_snames: pending
+      })
+    end
   end
 
   def handle_info({:retry_new_deploy, source_node, sname, attempts_left}, state) do
@@ -383,7 +402,8 @@ defmodule Sentinel.Logs.Server do
        %{
          state
          | sname_logs_tables: Map.put(sname_logs_tables, sname, table),
-           expected_snames: expected_snames ++ [sname]
+           expected_snames: expected_snames ++ [sname],
+           pending_new_deploy_snames: List.delete(state.pending_new_deploy_snames, sname)
        }}
     else
       nil ->
@@ -393,12 +413,27 @@ defmodule Sentinel.Logs.Server do
             {:retry_new_deploy, source_node, sname, attempts_left - 1},
             @new_deploy_retry_delay_ms
           )
+
+          {:noreply, state}
+        else
+          Logger.warning(
+            "Giving up on tailing logs for #{sname}: no log file appeared after " <>
+              "#{@new_deploy_max_attempts} attempts (#{@new_deploy_max_attempts * @new_deploy_retry_delay_ms}ms)"
+          )
+
+          {:noreply,
+           %{
+             state
+             | pending_new_deploy_snames: List.delete(state.pending_new_deploy_snames, sname)
+           }}
         end
 
-        {:noreply, state}
-
       _not_for_us_or_already_known ->
-        {:noreply, state}
+        {:noreply,
+         %{
+           state
+           | pending_new_deploy_snames: List.delete(state.pending_new_deploy_snames, sname)
+         }}
     end
   end
 
