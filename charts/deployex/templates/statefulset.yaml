@@ -34,6 +34,13 @@ spec:
         # annotation on purpose: DeployEx reads it again by itself.
         # Of the config itself, not of the ConfigMap, whose labels have the chart version.
         checksum/haproxy: {{ tpl .Values.haproxy.config . | sha256sum }}
+        # account_name is the one setting of deployex.yaml that is not read again by
+        # DeployEx itself: it feeds Foundation's Config.Provider, which runs once at boot,
+        # before the application (and its own file watcher) starts. A change of it through
+        # `helm upgrade` alone reaches the ConfigMap, but not a running pod, until
+        # something else replaces it - silently, with nothing in kubectl describe or logs
+        # naming why every application is still looking in the old storage path.
+        checksum/account-name: {{ .Values.deployexConfig.account_name | sha256sum }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
