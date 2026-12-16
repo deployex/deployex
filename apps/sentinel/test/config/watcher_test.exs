@@ -2475,6 +2475,66 @@ defmodule Sentinel.Config.WatcherTest do
                  Foundation.Catalog.node_info("my_new_app-abcde")
       end
     end
+
+    @tag :capture_log
+    test "an application removed by a dynamic config change stops resolving through node_info/1" do
+      test_pid = self()
+      ref = make_ref()
+
+      original_applications = Application.get_env(:foundation, :applications)
+
+      on_exit(fn ->
+        Application.put_env(:foundation, :applications, original_applications)
+        Foundation.Catalog.Local.refresh_applications_cache()
+      end)
+
+      Application.put_env(:foundation, :applications, [
+        @default_application | original_applications
+      ])
+
+      Foundation.Catalog.Local.refresh_applications_cache()
+
+      with_mocks([
+        {Upgradable, [],
+         [
+           from_app_env: fn ->
+             Map.merge(@default_upgradable, %{applications: [@default_application]})
+           end,
+           from_yaml: fn _config ->
+             Map.merge(@default_upgradable, %{config_checksum: "new_checksum", applications: []})
+           end
+         ]},
+        {Yaml, [],
+         [
+           load: fn
+             %Yaml{config_checksum: "current_checksum"} ->
+               send(test_pid, {:handle_ref_event, ref})
+               {:ok, %Yaml{}}
+
+             _config ->
+               {:error, :unchanged}
+           end
+         ]},
+        {Deployer.Engine.Supervisor, [], [stop_deployment: fn _name -> :ok end]},
+        {Deployer.Monitor.Supervisor, [], [stop: fn _name -> :ok end]},
+        {Foundation.Certificate, [], [stop_certificate_manager: fn _name -> :ok end]}
+      ]) do
+        # Present before the change, so a cache that only ever gets rebuilt by
+        # setup_all_apps/0 (called at boot, never again in production) would keep
+        # resolving this after the application is removed
+        assert %Foundation.Catalog.Node{name: "my_new_app"} =
+                 Foundation.Catalog.node_info("my_new_app-abcde")
+
+        {:ok, pid} =
+          Watcher.start_link(name: :test_applications_cache_removal, check_interval_ms: 10)
+
+        assert_receive {:handle_ref_event, ^ref}, 1_000
+
+        assert :ok = Watcher.apply_changes(pid)
+
+        refute Foundation.Catalog.node_info("my_new_app-abcde")
+      end
+    end
   end
 
   describe "auth" do
