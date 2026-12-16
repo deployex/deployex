@@ -1,6 +1,7 @@
 defmodule Sentinel.Logs.ServerTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
   import Mock
   import Mox
 
@@ -392,6 +393,71 @@ defmodule Sentinel.Logs.ServerTest do
       assert_receive {:terminal_created, "stdout", [:stdout]}, 1_000
       assert_receive {:terminal_created, "stderr", [:stdout]}, 1_000
     end
+  end
+
+  test "An instance whose log files are not ready yet when :new_deploy fires is retried",
+       %{pid: pid} do
+    test_pid = self()
+    new_sname = Catalog.create_sname("myelixir")
+
+    with_mock Terminal,
+      new: fn %Terminal{metadata: %{sname: ^new_sname, type: type}} ->
+        send(test_pid, {:terminal_created, type})
+        :ok
+      end do
+      # :new_deploy fires as soon as the deployment starts, before the OS process (and the
+      # log files maybe_init_log_table/1 waits for) exist - Catalog.setup_new_node/1, which
+      # creates them, is deliberately not called yet
+      send(pid, {:new_deploy, Node.self(), new_sname})
+
+      assert [] == Server.get_types_by_sname(new_sname)
+      refute_receive {:terminal_created, _}, 200
+
+      # The files appear only now, same as the OS process actually starting a beat later
+      Catalog.setup_new_node(new_sname)
+
+      assert_receive {:terminal_created, "stdout"}, 2_000
+      assert_receive {:terminal_created, "stderr"}, 2_000
+    end
+  end
+
+  test "A duplicate :new_deploy for an sname already being retried does not start a second retry chain",
+       %{pid: pid} do
+    test_pid = self()
+    new_sname = Catalog.create_sname("myelixir")
+    node_self = Node.self()
+
+    with_mock Terminal,
+      new: fn %Terminal{metadata: %{sname: ^new_sname, type: type}} ->
+        send(test_pid, {:terminal_created, type})
+        :ok
+      end do
+      # Same race a replayed PubSub broadcast would cause: a second :new_deploy for an
+      # sname whose first retry chain is still waiting on its log files
+      send(pid, {:new_deploy, node_self, new_sname})
+      send(pid, {:new_deploy, node_self, new_sname})
+
+      Catalog.setup_new_node(new_sname)
+
+      assert_receive {:terminal_created, "stdout"}, 2_000
+      assert_receive {:terminal_created, "stderr"}, 2_000
+      # A second chain would create the terminals a second time once its own retry fires
+      refute_receive {:terminal_created, _}, 1_000
+    end
+  end
+
+  test "Giving up on retrying an sname whose log files never appear logs a warning", %{pid: pid} do
+    new_sname = Catalog.create_sname("neverready")
+    node_self = Node.self()
+
+    log =
+      capture_log(fn ->
+        send(pid, {:retry_new_deploy, node_self, new_sname, 1})
+        # Synchronize on the mailbox having processed the message above
+        :sys.get_state(pid)
+      end)
+
+    assert log =~ "Giving up on tailing logs for #{new_sname}"
   end
 
   test "Check no Terminal is created if there is no log file", %{
