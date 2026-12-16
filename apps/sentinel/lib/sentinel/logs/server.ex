@@ -36,6 +36,7 @@ defmodule Sentinel.Logs.Server do
           snames: [String.t()],
           expected_snames: [String.t()],
           sname_logs_tables: map(),
+          sname_terminal_pids: map(),
           persist_data?: boolean(),
           data_retention_period: nil | non_neg_integer(),
           prune_timer_ref: nil | :timer.tref(),
@@ -45,6 +46,7 @@ defmodule Sentinel.Logs.Server do
   defstruct snames: [],
             expected_snames: [],
             sname_logs_tables: %{},
+            sname_terminal_pids: %{},
             persist_data?: false,
             data_retention_period: nil,
             prune_timer_ref: nil,
@@ -84,11 +86,14 @@ defmodule Sentinel.Logs.Server do
     # List all expected snames within the cluster
     expected_snames = Monitor.list() ++ [self_sname()]
 
-    sname_logs_tables =
-      Enum.reduce(expected_snames, %{}, fn sname, acc ->
+    {sname_logs_tables, sname_terminal_pids} =
+      Enum.reduce(expected_snames, {%{}, %{}}, fn sname, {tables, pids} ->
         case maybe_init_log_table(sname) do
-          nil -> acc
-          table -> Map.put(acc, sname, table)
+          nil ->
+            {tables, pids}
+
+          {table, terminal_pids} ->
+            {Map.put(tables, sname, table), Map.put(pids, sname, terminal_pids)}
         end
       end)
 
@@ -97,6 +102,7 @@ defmodule Sentinel.Logs.Server do
        expected_snames: expected_snames,
        persist_data?: persist_data?,
        sname_logs_tables: sname_logs_tables,
+       sname_terminal_pids: sname_terminal_pids,
        data_retention_period: data_retention_period,
        prune_timer_ref: prune_timer_ref,
        pending_new_deploy_snames: []
@@ -263,6 +269,39 @@ defmodule Sentinel.Logs.Server do
      %{state | data_retention_period: retention_period, prune_timer_ref: new_prune_timer_ref}}
   end
 
+  @impl true
+  def handle_call({:stop_tailing_for_app, name}, _from, state) do
+    %{
+      expected_snames: expected_snames,
+      sname_logs_tables: sname_logs_tables,
+      sname_terminal_pids: sname_terminal_pids
+    } = state
+
+    {snames_to_stop, remaining_snames} =
+      Enum.split_with(expected_snames, &(Catalog.node_info(&1).name == name))
+
+    Enum.each(snames_to_stop, fn sname ->
+      sname_terminal_pids
+      |> Map.get(sname, [])
+      |> Enum.each(&Terminal.async_terminate/1)
+
+      case Map.get(sname_logs_tables, sname) do
+        nil -> :ok
+        table -> if ets_table_exists?(table), do: :ets.delete(table)
+      end
+
+      ets_remove_from_list(@logs_storage_table, @registry_key, sname)
+    end)
+
+    {:reply, :ok,
+     %{
+       state
+       | expected_snames: remaining_snames,
+         sname_logs_tables: Map.drop(sname_logs_tables, snames_to_stop),
+         sname_terminal_pids: Map.drop(sname_terminal_pids, snames_to_stop)
+     }}
+  end
+
   ### ==========================================================================
   ### ObserverWeb.Telemetry.Adapter implementation
   ### ==========================================================================
@@ -340,6 +379,11 @@ defmodule Sentinel.Logs.Server do
     GenServer.cast(__MODULE__, msg)
   end
 
+  @impl true
+  def stop_tailing_for_app(name) do
+    GenServer.call(__MODULE__, {:stop_tailing_for_app, name})
+  end
+
   ### ==========================================================================
   ### Private functions
   ### ==========================================================================
@@ -381,6 +425,16 @@ defmodule Sentinel.Logs.Server do
     end
   end
 
+  defp ets_remove_from_list(table, key, item) do
+    case :ets.lookup(table, key) do
+      [{^key, current_list_data}] ->
+        :ets.insert(table, {key, List.delete(current_list_data, item)})
+
+      [] ->
+        :ok
+    end
+  end
+
   # NOTE: PubSub topics
   defp logs_topic(sname, type), do: "deployex::logs::#{sname}::#{type}"
 
@@ -393,15 +447,20 @@ defmodule Sentinel.Logs.Server do
   end
 
   defp handle_new_deploy(source_node, sname, attempts_left, state) do
-    %{sname_logs_tables: sname_logs_tables, expected_snames: expected_snames} = state
+    %{
+      sname_logs_tables: sname_logs_tables,
+      sname_terminal_pids: sname_terminal_pids,
+      expected_snames: expected_snames
+    } = state
 
     with true <- source_node == Node.self(),
          false <- sname in expected_snames,
-         table when not is_nil(table) <- maybe_init_log_table(sname) do
+         {table, terminal_pids} <- maybe_init_log_table(sname) do
       {:noreply,
        %{
          state
          | sname_logs_tables: Map.put(sname_logs_tables, sname, table),
+           sname_terminal_pids: Map.put(sname_terminal_pids, sname, terminal_pids),
            expected_snames: expected_snames ++ [sname],
            pending_new_deploy_snames: List.delete(state.pending_new_deploy_snames, sname)
        }}
@@ -446,14 +505,17 @@ defmodule Sentinel.Logs.Server do
       #       capture :stdout. The log type is carried by the metadata.
       options = [:stdout]
 
-      Terminal.new(%Terminal{
-        # node: node,
-        commands: commands,
-        options: options,
-        target: self(),
-        timeout_session: :infinity,
-        metadata: %{context: :terminal_logs, sname: sname, type: log_type}
-      })
+      {:ok, pid} =
+        Terminal.new(%Terminal{
+          # node: node,
+          commands: commands,
+          options: options,
+          target: self(),
+          timeout_session: :infinity,
+          metadata: %{context: :terminal_logs, sname: sname, type: log_type}
+        })
+
+      pid
     end
 
     log_files_exist? = fn sname ->
@@ -475,9 +537,9 @@ defmodule Sentinel.Logs.Server do
       # Add sname the to registry
       ets_append_to_list(@logs_storage_table, @registry_key, sname)
 
-      Enum.each(@available_log_types, &create_terminal.(&1))
+      terminal_pids = Enum.map(@available_log_types, &create_terminal.(&1))
 
-      table
+      {table, terminal_pids}
     else
       nil
     end

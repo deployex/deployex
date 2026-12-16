@@ -2518,7 +2518,8 @@ defmodule Sentinel.Config.WatcherTest do
          ]},
         {Deployer.Engine.Supervisor, [], [stop_deployment: fn _name -> :ok end]},
         {Deployer.Monitor.Supervisor, [], [stop: fn _name -> :ok end]},
-        {Foundation.Certificate, [], [stop_certificate_manager: fn _name -> :ok end]}
+        {Foundation.Certificate, [], [stop_certificate_manager: fn _name -> :ok end]},
+        {Sentinel.Logs, [], [stop_tailing_for_app: fn _name -> :ok end]}
       ]) do
         # Present before the change, so a cache that only ever gets rebuilt by
         # setup_all_apps/0 (called at boot, never again in production) would keep

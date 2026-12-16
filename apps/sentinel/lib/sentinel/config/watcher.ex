@@ -34,6 +34,7 @@ defmodule Sentinel.Config.Watcher do
   alias Foundation.Yaml
   alias Sentinel.Config.Changes
   alias Sentinel.Config.Upgradable
+  alias Sentinel.Logs
 
   # 30 seconds
   @default_check_interval_ms 30_000
@@ -568,6 +569,7 @@ defmodule Sentinel.Config.Watcher do
               EngineSupervisor.stop_deployment(name)
               MonitorSupervisor.stop(name)
               Certificate.stop_certificate_manager(name)
+              Logs.stop_tailing_for_app(name)
 
             {name, %{status: :modified, changes: changes}} ->
               # credo:disable-for-lines:3

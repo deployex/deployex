@@ -59,6 +59,13 @@ defmodule Sentinel.Logs do
   def update_data_retention_period(retention_period),
     do: default().update_data_retention_period(retention_period)
 
+  @doc """
+  Stops tailing the logs of every sname that belongs to the given app name, and
+  releases the OS-level tail process and the ETS table kept for each of them.
+  """
+  @spec stop_tailing_for_app(name :: String.t()) :: :ok
+  def stop_tailing_for_app(name), do: default().stop_tailing_for_app(name)
+
   ### ==========================================================================
   ### Private functions
   ### ==========================================================================
