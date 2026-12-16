@@ -60,7 +60,11 @@ defmodule Foundation.OnePassword.Cli do
 
   # A port and not System.cmd/3, which waits for as long as the command runs. Not
   # Host.Commander either: the host application depends on this one, and the config provider
-  # reads the secrets of DeployEx before any application, erlexec included, is started
+  # reads the secrets of DeployEx before any application, erlexec included, is started.
+  # For the same reason, collect/4 below is a plain receive loop and not a GenServer:
+  # Config.Provider.load/2 runs before the release's supervision tree exists, so there is
+  # no supervisor to start one under, and this project never starts an unsupervised
+  # GenServer. The loop runs directly in the config provider's own boot-time process.
   defp run(args, timeout_ms) do
     case System.find_executable("op") do
       nil ->
