@@ -349,4 +349,20 @@ defmodule Foundation.CatalogTest do
     assert {:ok, ^expected_config} = Catalog.config_update(name, %{config | mode: :manual})
     assert ^expected_config = Catalog.config(name)
   end
+
+  test "node_info/1 picks up an application added after its first call" do
+    original = Application.get_env(:foundation, :applications)
+    on_exit(fn -> Application.put_env(:foundation, :applications, original) end)
+
+    # A call before the new application exists, so a cache keyed only on the application
+    # name (and not on the full list it came from) would keep serving this nil forever
+    refute Catalog.node_info("brandnewapp-abcde")
+
+    Application.put_env(:foundation, :applications, [
+      %{name: "brandnewapp", language: "erlang"} | original
+    ])
+
+    assert %Catalog.Node{name: "brandnewapp", language: "erlang", suffix: "abcde"} =
+             Catalog.node_info("brandnewapp-abcde")
+  end
 end

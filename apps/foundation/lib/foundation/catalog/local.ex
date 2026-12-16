@@ -159,6 +159,27 @@ defmodule Foundation.Catalog.Local do
   @impl true
   def applications, do: Application.fetch_env!(:foundation, :applications)
 
+  # node_info/1 is called once per instance every time a page lists several of them (the
+  # Logs and Terminal pages, for one), so a linear Enum.find/2 here turns that listing
+  # O(apps * instances) instead of O(apps + instances). applications() returns a copy of
+  # the application env on every read, so the cache is kept beside the list it was built
+  # from and rebuilt whenever that list no longer matches, which also covers a config
+  # reload changing the application list while running
+  @applications_by_name_key {__MODULE__, :applications_by_name}
+  defp applications_by_name do
+    apps = applications()
+
+    case :persistent_term.get(@applications_by_name_key, nil) do
+      {^apps, by_name} ->
+        by_name
+
+      _ ->
+        by_name = Map.new(apps, &{&1.name, &1})
+        :persistent_term.put(@applications_by_name_key, {apps, by_name})
+        by_name
+    end
+  end
+
   @impl true
   def create_sname(name) do
     suffix = Common.random_small_alphanum()
@@ -176,9 +197,8 @@ defmodule Foundation.Catalog.Local do
     parse_sname = fn sname, node, hostname ->
       case String.split(sname, ["-"]) do
         [name, suffix] ->
-          # credo:disable-for-lines:1
-          case Enum.find(applications(), &(&1.name == name)) do
-            %{language: language} ->
+          case Map.fetch(applications_by_name(), name) do
+            {:ok, %{language: language}} ->
               %Catalog.Node{
                 node: node,
                 sname: sname,
