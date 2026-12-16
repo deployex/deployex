@@ -4,6 +4,7 @@ defmodule Sentinel.Config.WatcherTest do
   import ExUnit.CaptureLog
   import Mock
 
+  alias Foundation.Catalog.Local
   alias Foundation.Yaml
   alias Sentinel.Config.Changes
   alias Sentinel.Config.Upgradable
@@ -2431,7 +2432,7 @@ defmodule Sentinel.Config.WatcherTest do
 
       on_exit(fn ->
         Application.put_env(:foundation, :applications, original_applications)
-        Foundation.Catalog.Local.refresh_applications_cache()
+        Local.refresh_applications_cache()
       end)
 
       with_mocks([
@@ -2485,14 +2486,14 @@ defmodule Sentinel.Config.WatcherTest do
 
       on_exit(fn ->
         Application.put_env(:foundation, :applications, original_applications)
-        Foundation.Catalog.Local.refresh_applications_cache()
+        Local.refresh_applications_cache()
       end)
 
       Application.put_env(:foundation, :applications, [
         @default_application | original_applications
       ])
 
-      Foundation.Catalog.Local.refresh_applications_cache()
+      Local.refresh_applications_cache()
 
       with_mocks([
         {Upgradable, [],
