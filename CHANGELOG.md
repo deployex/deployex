@@ -1,6 +1,6 @@
 # CHANGELOG (1.0.X)
 
-## 1.1.0 ()
+## 1.1.0 🚀 (2026-12-17)
 
 ### Backwards incompatible changes
  * [`PULL-475`](https://github.com/deployex/deployex/pull/475) Apply this release as a full deployment, do not hot-upgrade into it. `DeployexWeb.Cache` is removed from `DeployexWeb.Application`'s supervision tree (its only caller was deleted earlier and nothing calls it anymore), a supervision tree change the hot-upgrade checklist requires checking against the generated appup rather than assuming, and that check was not run
@@ -9,7 +9,12 @@
 ### Enhancements
  * [`PULL-476`](https://github.com/deployex/deployex/pull/476) Expose each app's readiness config (`type`, whether it checks application health) in the Agent API's `AppSnapshot`, and flag it as a problem on the Applications dashboard when an app has `replica_ports` configured but readiness still resolves to the implicit otp-boot-only default. Previously the only signal was a one-time log line (`PULL-440`); neither the dashboard nor the Agent API could tell
  * [`PULL-481`](https://github.com/deployex/deployex/pull/481) Log one audit line for each mutating action a signed-in dashboard user takes - restarting an instance, an app or DeployEx itself, clearing ghosted versions, setting an app's mode, applying a pending config change, opening a Terminal shell, and running a hot upgrade - mirroring the Agent API's own `audit/5` line for `operate` calls. Previously only Agent API token calls left a record; a dashboard admin's actions left none
+ * [`PULL-482`](https://github.com/deployex/deployex/pull/482) Document why `Foundation.OnePassword.Cli.collect/4` is a plain `receive` loop rather than a supervised GenServer: it runs inside `Config.Provider.load/2`, during release boot, before the release's supervision tree exists. Comment only, no behavior change
  * [`PULL-484`](https://github.com/deployex/deployex/pull/484) Link `agent-api-mcp` and `observer-web-mcp` from `llms.txt`, `README.md` and the agent-api guide - both already wrap this repo's own Agent API as MCP tools and are published, but nothing here said so
+ * [`PULL-486`](https://github.com/deployex/deployex/pull/486) Bump `oban` to 2.24.3 and `oban_web` to 2.13.4
+ * [`PULL-487`](https://github.com/deployex/deployex/pull/487) Make `Sentinel.Config.Watcher` skip `shutdown_timeout_ms` and `crash_dump` explicitly instead of relying on `struct/2`'s silent key-filtering - a dynamic config change to either field was already a harmless no-op (both are read fresh from `Catalog.applications()` where they're used), but nothing in the code said that was intentional
+ * [`PULL-489`](https://github.com/deployex/deployex/pull/489) Add `haproxy.applicationReplicas` and `haproxy.applicationBasePort` to the Helm chart, so resizing the default HAProxy backend is one number instead of hand-edited `server` lines that are easy to get out of sync with `deployexConfig.applications[].replicas`
+ * [`PULL-490`](https://github.com/deployex/deployex/pull/490) Verify the built `exec-port` binary actually links and runs on the target glibc in `pr-ci.yaml` and both release builds of `hot_upgrade.yaml`, matching the check `PULL-474` already added to `releases.yaml`, `testing-release.yaml` and the Docker builder stage
 
 ### Bug fixes
  * [`PULL-474`](https://github.com/deployex/deployex/pull/474) Bump `erlexec` to 2.6.8 and force `exec-port` to be built from source (`REBUILD_ERLEXEC=1`) in the Docker builder stage, the release, testing-release and hot-upgrade pipelines, and PR CI. `erlexec`'s precompiled `exec-port` binary is built against whatever glibc GitHub's floating `ubuntu-latest` runner happens to have on the day of that release, not against this project's pinned `ubuntu-24.04`; the previous attempt at this same bump ([`PULL-473`](https://github.com/deployex/deployex/pull/473)) shipped a precompiled binary requiring `GLIBC_2.42`, which failed to boot on `ubuntu-24.04`'s glibc 2.39, and was reverted. Also bumps `postgrex` to 0.23.1 (`CVE-2026-151446`): 0.23.0 did not enforce channel binding on SCRAM authentication even when the server required it
