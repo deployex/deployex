@@ -8,6 +8,9 @@ imagePullSecrets:
   - name: registry-credentials
 haproxy:
   readinessPath: /readyz
+  # Kept equal to deployexConfig.applications[0]'s replicas and replica_ports[0].base below.
+  applicationReplicas: 1
+  applicationBasePort: 4000
 deployexConfig:
   account_name: prod
   hostname: deployex.example.com

@@ -32,7 +32,7 @@ What it was run with, what was seen and what is still open are in each.
    One replica with a base of 4000 is on 4000 or 4001, and `haproxy.cfg` lists both.
  * **HAProxy only sends requests to an instance that is ready.**
    It asks each port every second, with a request, and a port gets traffic after two good answers and loses it after two bad ones.
-   The trial asks for `/`.
+   This guide asks for `/`.
    An application with a readiness path names it in `haproxy.cfg`, see [Ready for requests](#ready-for-requests).
  * **The files are in [`devops/docker`](https://github.com/deployex/deployex/tree/main/devops/docker)**: the `Dockerfile` of DeployEx, `compose.yaml`, `deployex.yaml`, `haproxy.cfg`, and `publish-app.sh` with the `Dockerfile.app-builder` it uses.
 
@@ -152,7 +152,7 @@ An application that makes its readiness path fail when it is asked to stop gets 
    erlexec, which runs the applications, does not start without it, and a container sets none.
    The `Dockerfile` sets it.
  * **The certificates are made when the image is built.**
-   They are for the TLS distribution between DeployEx and the applications, and are enough for a trial.
+   They are for the TLS distribution between DeployEx and the applications, and are enough for this setup.
    Mount your own at `/certs` for anything else.
  * **The state is in the container.**
    `/var/lib/deployex` holds the releases that were installed, the history and the ghosted versions.
@@ -164,8 +164,8 @@ An application that makes its readiness path fail when it is asked to stop gets 
 
 ### On Kubernetes
 
-This section is the trial: the same two containers as one pod, by hand, to see exactly what is needed.
-For an actual install, use the [Helm chart](https://github.com/deployex/deployex/tree/main/charts/deployex) instead - a StatefulSet with a PVC per pod rather than this section's `Deployment` and node-local directory, built from what this trial found.
+This section is a walkthrough: the same two containers as one pod, by hand, to see exactly what is needed.
+For an actual install, use the [Helm chart](https://github.com/deployex/deployex/tree/main/charts/deployex) instead - a StatefulSet with a PVC per pod rather than this section's `Deployment` and node-local directory, built from what this walkthrough found.
 
 The same two containers as one pod, on a local cluster made with [kind](https://kind.sigs.k8s.io).
 It needs `kind` and `kubectl` installed.
@@ -189,7 +189,7 @@ What is in [`devops/docker/kubernetes`](https://github.com/deployex/deployex/tre
  * **The dashboard has a Service of its own**, with `publishNotReadyAddresses`, so it answers before an application is published and when a release is bad, which is when it is needed.
  * **A memory limit of 1.5 GB** on the DeployEx container, which covers DeployEx, the application and a second instance of it during a full deployment.
    DeployEx used 275 MB and the sample application 200 MB.
- * **The bucket is a directory of the node**, for the trial.
+ * **The bucket is a directory of the node**, for this walkthrough.
    On a real cluster it is `release_adapter: "s3"` or `"gcp-storage"`.
 
 What was seen, with ten requests a second through the Service:
