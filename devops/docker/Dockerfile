@@ -22,6 +22,15 @@ COPY . .
 RUN mix do deps.get + compile
 RUN mix assets.deploy
 RUN mix release
+# REBUILD_ERLEXEC=1 above forces exec-port to build from source instead of fetching
+# erlexec's precompiled binary, but nothing checked that it actually works until now - a
+# GLIBC mismatch compiled fine and only broke at boot in production. This
+# builder stage runs natively per target platform (linux/amd64, linux/arm64), the same
+# one RUNNER_IMAGE ships for, so a failure here is the real failure an operator would hit.
+RUN exec_port=$(find _build/prod/rel/deployex/lib/erlexec-*/priv/exec-port) \
+    && ldd "$exec_port" \
+    && ! ldd "$exec_port" | grep -q "not found" \
+    && "$exec_port" --whoami
 RUN mkdir /release && tar -xzf "$(ls -t _build/prod/deployex-*.tar.gz | head -1)" -C /release
 # Certificates for the TLS distribution between DeployEx and the applications. They are
 # made when the image is built, which is enough for a trial: mount real ones in production

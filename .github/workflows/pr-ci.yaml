@@ -43,6 +43,21 @@ jobs:
       - name: Install Elixir dependencies
         run: mix do deps.get + compile --warnings-as-errors
 
+      # REBUILD_ERLEXEC=1 above forces exec-port to build from source instead of fetching
+      # erlexec's precompiled binary, but nothing checked that it actually works until now -
+      # a GLIBC mismatch compiled fine and only broke at boot in production. This
+      # runner is ubuntu-24.04 natively, the same target the artifact ships for, so a failure
+      # here is the real failure an operator would hit.
+      - name: Verify exec-port links and runs on this runner's glibc
+        run: |
+          exec_port=_build/test/lib/erlexec/priv/exec-port
+          ldd "$exec_port"
+          if ldd "$exec_port" | grep -q "not found"; then
+            echo "::error::exec-port has an unresolved shared library dependency" >&2
+            exit 1
+          fi
+          "$exec_port" --whoami
+
   test:
     name: Test
     needs: setup

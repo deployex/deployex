@@ -4,13 +4,9 @@
 
 ![Development](https://img.shields.io/badge/STATUS-Development%20v1.x.x-blue) [![Build Status](https://github.com/deployex/deployex/workflows/Deployex%20CI/badge.svg)](https://github.com/deployex/deployex/actions/workflows/pr-ci.yaml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md) [![Coverage](https://img.shields.io/badge/coverage%20gate-94%25-success)](.github/workflows/pr-ci.yaml) [![OTP](https://img.shields.io/badge/OTP-28%20%7C%2029-informational)](.tool-versions)
 
-Every pull request runs the full test suite with a 94% coverage gate, Credo in strict mode, Dialyzer, Sobelow, and a `mix hex.audit` / `mix deps.audit` dependency check, see [`pr-ci.yaml`](.github/workflows/pr-ci.yaml).
-
 DeployEx is a lightweight tool that deploys and runs Beam applications (Elixir, Gleam and Erlang) from their release package. It executes a full deployment or a hot-upgrade, depending on the package's content, and leverages OTP distribution for monitoring and data extraction. It runs where your application runs: as a service on a host, bare metal or a virtual machine, or inside a container, on Docker or Kubernetes.
 
 DeployEx acts as a central deployment runner, gathering crucial deployment data such as the current version and release package contents. The content of the release package enables it to run for a full deployment or a hot-upgrade. Meanwhile, on the development front, your CI/CD pipeline takes charge of crafting and updating packages for the target release. This integration ensures that DeployEx is always equipped with the latest packages, ready to facilitate deployments.
-
-To learn more about where DeployEx comes from, and what the release of a Beam application can do by itself, check out the talk [Bring back the power of Beam deployments with DeployEx](https://www.youtube.com/watch?v=MV4ROe6xmlI) at CODE BEAM America 2025.
 
 ![DeployEx on a host and in a container](guides/static/deployex.svg)
 
@@ -158,7 +154,7 @@ What DeployEx adds to it is in [Hot-Upgrades](guides/docs/hot-upgrades/README.md
 - And much more ...
 
 > [!NOTE]
-> The cloud examples in this project use NGINX as a reverse proxy and load balancer, and the container setup uses HAProxy. DeployEx depends on neither: any proxy that can reach the ports of the application works, and one that checks each port before it sends a request, as HAProxy does, sends none to an instance that is still starting.
+> The cloud examples in this project use NGINX/HAProxy as a reverse proxy and load balancer, and the container setup uses HAProxy. DeployEx depends on neither: any proxy that can reach the ports of the application works, and one that checks each port before it sends a request, as HAProxy does, sends none to an instance that is still starting.
 
 ## ⚠️ What is coming next? 
 
