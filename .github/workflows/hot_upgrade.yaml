@@ -94,7 +94,8 @@ jobs:
       # here is the real failure an operator would hit.
       - name: Verify FROM version's exec-port links and runs on this runner's glibc
         run: |
-          exec_port=$(find _build/prod/rel/deployex/lib/erlexec-*/priv/exec-port)
+          erlexec_version=$(sed -n 's/.*"erlexec": {:hex, :erlexec, "\([^"]*\)".*/\1/p' mix.lock)
+          exec_port="_build/prod/rel/deployex/lib/erlexec-${erlexec_version}/priv/exec-port"
           ldd "$exec_port"
           if ldd "$exec_port" | grep -q "not found"; then
             echo "::error::exec-port has an unresolved shared library dependency" >&2
@@ -116,10 +117,13 @@ jobs:
           mix assets.deploy
           mix release
 
-      # Same rationale as the FROM version check above.
+      # Same checkout as the previous step, and nothing cleans _build/prod/rel in between -
+      # the FROM version's own erlexec dir is still there, so this is not a glob: it would
+      # match that leftover dir too whenever its version differs from TARGET's.
       - name: Verify TARGET version's exec-port links and runs on this runner's glibc
         run: |
-          exec_port=$(find _build/prod/rel/deployex/lib/erlexec-*/priv/exec-port)
+          erlexec_version=$(sed -n 's/.*"erlexec": {:hex, :erlexec, "\([^"]*\)".*/\1/p' mix.lock)
+          exec_port="_build/prod/rel/deployex/lib/erlexec-${erlexec_version}/priv/exec-port"
           ldd "$exec_port"
           if ldd "$exec_port" | grep -q "not found"; then
             echo "::error::exec-port has an unresolved shared library dependency" >&2
