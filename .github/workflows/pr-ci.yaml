@@ -45,7 +45,7 @@ jobs:
 
       # REBUILD_ERLEXEC=1 above forces exec-port to build from source instead of fetching
       # erlexec's precompiled binary, but nothing checked that it actually works until now -
-      # a GLIBC mismatch (PULL-473) compiled fine and only broke at boot in production. This
+      # a GLIBC mismatch compiled fine and only broke at boot in production. This
       # runner is ubuntu-24.04 natively, the same target the artifact ships for, so a failure
       # here is the real failure an operator would hit.
       - name: Verify exec-port links and runs on this runner's glibc

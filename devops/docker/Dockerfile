@@ -24,7 +24,7 @@ RUN mix assets.deploy
 RUN mix release
 # REBUILD_ERLEXEC=1 above forces exec-port to build from source instead of fetching
 # erlexec's precompiled binary, but nothing checked that it actually works until now - a
-# GLIBC mismatch (PULL-473) compiled fine and only broke at boot in production. This
+# GLIBC mismatch compiled fine and only broke at boot in production. This
 # builder stage runs natively per target platform (linux/amd64, linux/arm64), the same
 # one RUNNER_IMAGE ships for, so a failure here is the real failure an operator would hit.
 RUN exec_port=$(find _build/prod/rel/deployex/lib/erlexec-*/priv/exec-port) \
