@@ -3,7 +3,7 @@
 Runs [DeployEx](https://github.com/deployex/deployex) as a Kubernetes StatefulSet, one pod per fleet member, each pod a DeployEx container next to an HAProxy sidecar.
 
 This replaces hand-written manifests as the Kubernetes install path.
-The [Docker and Kubernetes guide](https://github.com/deployex/deployex/blob/main/guides/docs/docker/README.md)'s `kind` trial, with its own raw manifests, is still there as the minimal, zero-Helm walkthrough of the same mechanism - this chart is for actually running it.
+The [Docker and Kubernetes guide](https://github.com/deployex/deployex/blob/main/guides/docs/docker/README.md)'s `kind` walkthrough, with its own raw manifests, is still there as the minimal, zero-Helm version of the same mechanism - this chart is for actually running it.
 
 ## Why a StatefulSet, not a Deployment
 
@@ -17,7 +17,7 @@ Two things fall out of this almost for free, that a Deployment would need extra 
 - **An image tag.** `image.repository` already points at the published, multi-arch (amd64/arm64) image at `ghcr.io/deployex/deployex` - set `image.tag` to the DeployEx version you want. It is published starting with this release; point `image.repository` at your own registry instead if you build from `devops/docker/Dockerfile` yourself, or need an earlier version.
 - **`deployexConfig.account_name`.** Required - every release adapter below keys its storage path on it. The chart fails the install if it is left blank, rather than let every application loop downloading a release that is never there.
 - **Release storage.** `deployexConfig.release_adapter` + `release_bucket`, reachable from every pod - S3, GCS or Azure Blob Storage in practice, for anything beyond a single replica. `release_bucket` is the container name for `azure-storage`, and `azure_storage_account_key_path` is a path to a file, so mount it the same way as an application's secrets below, through `extraVolumes`/`extraVolumeMounts`. `local` only makes sense for `replicaCount: 1`, and needs its own volume mounted at the path `release_bucket` names, via `extraVolumes`/`extraVolumeMounts` - it is not what `persistence` is for.
-- **A Secret with DeployEx's own values**: `DEPLOYEX_SECRET_KEY_BASE`, `DEPLOYEX_ERLANG_COOKIE`, `DEPLOYEX_ADMIN_HASHED_PASSWORD` at least. Either `secret.create: true` from the values below (a trial only - the values end up in this release's own stored data, readable with `helm get values`), or `secret.existingSecret`, a Secret you made yourself, with the External Secrets Operator, or any other way.
+- **A Secret with DeployEx's own values**: `DEPLOYEX_SECRET_KEY_BASE`, `DEPLOYEX_ERLANG_COOKIE`, `DEPLOYEX_ADMIN_HASHED_PASSWORD` at least. Either `secret.create: true` from the values below (local testing only - the values end up in this release's own stored data, readable with `helm get values`), or `secret.existingSecret`, a Secret you made yourself, with the External Secrets Operator, or any other way.
   Generate the password hash the same way every other guide does, from an `iex` session: `Bcrypt.hash_pwd_salt("my-pass")`.
 
 ## Quick start
@@ -47,8 +47,9 @@ It has no application yet - publish one to the release storage above, the same w
 `deployexConfig.applications` is the `applications:` section of `deployex.yaml`, passed through almost verbatim - see the [YAML guide](https://github.com/deployex/deployex/blob/main/guides/docs/yaml/README.md) for every field it takes.
 
 `haproxy.config` is **not** generated from that list: it is the literal `haproxy.cfg` HAProxy starts with, the same file as [`devops/docker/haproxy.cfg`](https://github.com/deployex/deployex/blob/main/devops/docker/haproxy.cfg).
-The chart's default matches one application on `replica_ports` base `4000` with one replica.
-Edit it yourself to match your own applications, their ports, and how many replicas each one runs - the same hand-written file the Docker guide already asks for, just as a chart value instead of a file on disk.
+Its default backend fronts one application, with its replica count and base port taken from `haproxy.applicationReplicas`/`haproxy.applicationBasePort` rather than hard-coded - keep those two equal to that application's `replicas` and `replica_ports[].base` in `deployexConfig.applications`.
+DeployEx itself needs one more server than `replicas` to roll a new version in during a deploy, so the default backend always gets `applicationReplicas + 1` `server` lines, the same `+ 1` DeployEx itself applies to `replica_ports`.
+For more than one application, or anything those two values cannot express, replace `haproxy.config` with your own - the same hand-written file the Docker guide already asks for, just as a chart value instead of a file on disk.
 
 `haproxy.readinessPath` and HAProxy's own health check are unrelated to DeployEx's own decision to promote a new version: that is each application's `readiness` in `deployexConfig.applications`, see the [YAML guide](https://github.com/deployex/deployex/blob/main/guides/docs/yaml/README.md#application-readiness).
 With no `readiness` section, DeployEx promotes a version the moment its node answers over OTP distribution, whether or not it can serve a request - HAProxy's check only decides who gets traffic once a version is already promoted, it never stops DeployEx from promoting a broken one in the first place.
@@ -115,6 +116,8 @@ Turn on `deployexConfig.agent_api` (off by default) to drive DeployEx from a pip
 | `image.pullPolicy` | `IfNotPresent` | |
 | `haproxy.image` | `haproxy:3.2-alpine` | |
 | `haproxy.config` | one app, one replica | The `haproxy.cfg`, not generated from `deployexConfig.applications`. It is a template, and a change of it replaces the pods. |
+| `haproxy.applicationReplicas` | `1` | Replicas of the one application the default `haproxy.config` fronts - keep equal to its `replicas` in `deployexConfig.applications`. The default backend gets this plus 1 `server` lines. |
+| `haproxy.applicationBasePort` | `4000` | First replica's port in the default `haproxy.config` - keep equal to its `replica_ports[].base`. |
 | `haproxy.readinessPath` | `/` | The path HAProxy checks each instance with, and the readiness probe of the pod asks for. |
 | `imagePullSecrets` | `[]` | For a private registry. |
 | `updateStrategy` | `{}` | How pods are replaced when the pod template changes. |
@@ -129,7 +132,7 @@ Turn on `deployexConfig.agent_api` (off by default) to drive DeployEx from a pip
 | `persistence.enabled` | `true` | A PVC per pod at `/var/lib/deployex`, via `volumeClaimTemplates`. |
 | `persistence.size` | `1Gi` | |
 | `persistence.storageClassName` | `""` | Cluster default when empty. |
-| `secret.create` | `false` | Trial only - see Prerequisites. |
+| `secret.create` | `false` | Local testing only - see Prerequisites. |
 | `secret.existingSecret` | `""` | A Secret you made yourself. |
 | `resources` | `{}` | On the `deployex` container. Size for DeployEx plus the application plus a second instance of it during a full deployment - see the Docker guide's own numbers as a starting point. |
 | `podSecurityContext.fsGroup`, `securityContext.runAsUser`/`runAsGroup` | `1001` | The uid/gid of the image's `deployex` user, checked against the built image, not assumed - confirm it still matches if you build from a different base image. |
@@ -156,7 +159,7 @@ Not run: S3 or GCS as the release storage, a cluster with several nodes, and a c
 
 ## What this does not do (yet)
 
-- **Generate `haproxy.cfg` from `deployexConfig.applications`.** It is a value you write, matching the Docker guide's own hand-written file - not a gap introduced by this chart, the file was never generated there either.
+- **Generate `haproxy.cfg` from `deployexConfig.applications`.** The default backend's replica count and ports come from `haproxy.applicationReplicas`/`applicationBasePort` now, rather than being hard-coded, but `haproxy.cfg` itself is still a value you write - for more than one application, or a frontend/backend shape those two values cannot express, matching the Docker guide's own hand-written file. Not a gap introduced by this chart, the file was never generated there either.
 - **Shared Fleet state across pods.** Each pod's dashboard and ghosted versions are still its own; see "Fleet" above.
 - **A CI self-test against a live cluster**, the way [`rollout-guard`](https://github.com/deployex/rollout-guard)'s `ci.yml` runs against a fixture on every push. CI lints and renders the chart; the install above was run by hand.
 - **Remove the volumes on uninstall.** `helm uninstall` leaves the PersistentVolumeClaim of each pod, as Kubernetes does for every StatefulSet. Delete them yourself when the history they hold is no longer wanted.
