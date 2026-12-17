@@ -83,9 +83,24 @@ jobs:
 
       - name: Compile and Generate a release for the current deployed version
         run: |
-          mix deps.get + compile 
+          mix deps.get + compile
           mix assets.deploy
           mix release
+
+      # REBUILD_ERLEXEC=1 above forces exec-port to build from source instead of fetching
+      # erlexec's precompiled binary, but nothing checked that it actually works until now -
+      # a GLIBC mismatch (PULL-473) compiled fine and only broke at boot in production. This
+      # runner is ubuntu-24.04 natively, the same target the artifact ships for, so a failure
+      # here is the real failure an operator would hit.
+      - name: Verify FROM version's exec-port links and runs on this runner's glibc
+        run: |
+          exec_port=$(find _build/prod/rel/deployex/lib/erlexec-*/priv/exec-port)
+          ldd "$exec_port"
+          if ldd "$exec_port" | grep -q "not found"; then
+            echo "::error::exec-port has an unresolved shared library dependency" >&2
+            exit 1
+          fi
+          "$exec_port" --whoami
 
       # Same checkout as the previous step, and nothing cleans priv/static in between:
       # phx.digest keeps the digested assets of the current version, so the target release
@@ -100,6 +115,17 @@ jobs:
           mix do deps.get + compile --force --warnings-as-errors
           mix assets.deploy
           mix release
+
+      # Same rationale as the FROM version check above.
+      - name: Verify TARGET version's exec-port links and runs on this runner's glibc
+        run: |
+          exec_port=$(find _build/prod/rel/deployex/lib/erlexec-*/priv/exec-port)
+          ldd "$exec_port"
+          if ldd "$exec_port" | grep -q "not found"; then
+            echo "::error::exec-port has an unresolved shared library dependency" >&2
+            exit 1
+          fi
+          "$exec_port" --whoami
 
       - name: "Upload release file artifact"
         uses: actions/upload-artifact@v7
