@@ -1294,6 +1294,15 @@
 .dx-notif {
     width: 360px;
     max-width: calc(100vw - 32px);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 80px);
+    overflow: hidden;
+}
+
+.dx-notif-list {
+    min-height: 0;
+    overflow-y: auto;
 }
 
 /* A run in progress in the bell, like the DeployEx self-upgrade: a dot on the bell, and its row on top */
