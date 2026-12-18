@@ -174,6 +174,10 @@ defmodule DeployexWeb.ApplicationsLive.Board do
     required: true,
     doc: "name => version, for a ghosted version cleared a moment ago"
 
+  attr :sort_dir, :atom,
+    default: :asc,
+    doc: "how each app's instances are sorted by uptime, oldest or newest first"
+
   def app_table(assigns) do
     assigns = assign(assigns, :columns, @columns)
 
@@ -240,6 +244,7 @@ defmodule DeployexWeb.ApplicationsLive.Board do
             ask={@ask}
             sent={@sent}
             cleared={@cleared[app.name]}
+            sort_dir={@sort_dir}
           />
         </div>
       </div>
@@ -268,6 +273,7 @@ defmodule DeployexWeb.ApplicationsLive.Board do
   attr :ask, :any, required: true
   attr :sent, :any, required: true
   attr :cleared, :any, required: true
+  attr :sort_dir, :atom, required: true
 
   defp app_row(assigns) do
     ~H"""
@@ -390,8 +396,26 @@ defmodule DeployexWeb.ApplicationsLive.Board do
             {note.text}
           </span>
         </div>
+        <div
+          :if={@app.instances != []}
+          class="flex items-center justify-between gap-2 border-b border-(--dx-base-300) px-4 py-2 text-[0.8125rem]"
+        >
+          <span class="dx-muted">{length(@app.instances)} instances</span>
+          <button
+            type="button"
+            class="dx-chip dx-chip-btn"
+            aria-label={"Sort instances by uptime, #{if @sort_dir == :asc, do: "newest", else: "oldest"} first"}
+            phx-click="toggle-instance-sort"
+          >
+            Uptime
+            <Icons.icon
+              name={if @sort_dir == :asc, do: "arrow-down", else: "arrow-up"}
+              class="dx-ico size-3.5"
+            />
+          </button>
+        </div>
         <.instance_row
-          :for={instance <- @app.instances}
+          :for={instance <- sorted_instances(@app.instances, @sort_dir)}
           app={@app.name}
           instance={instance}
           limits_open={Map.get(@limits_open, instance.sname, false)}
@@ -408,7 +432,7 @@ defmodule DeployexWeb.ApplicationsLive.Board do
         >
           <span class="flex-[1_1_320px]">
             <b>Restart every instance of {@app.name}?</b>
-            Each instance stops and starts again, one after the other, and its open connections drop.
+            Every instance stops at once, its open connections dropped, then starts again one after the other.
           </span>
           <button
             id={"app-#{@app.name}-restart-all-confirm"}
@@ -575,6 +599,10 @@ defmodule DeployexWeb.ApplicationsLive.Board do
     </div>
     """
   end
+
+  # `instances` already arrives oldest first, so newest first is just its reverse
+  defp sorted_instances(instances, :asc), do: instances
+  defp sorted_instances(instances, :desc), do: Enum.reverse(instances)
 
   attr :app, :string, required: true
   attr :instance, :map, required: true

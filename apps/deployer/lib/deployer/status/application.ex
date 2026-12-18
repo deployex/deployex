@@ -89,17 +89,12 @@ defmodule Deployer.Status.Application do
         readiness = Map.get(app_config, :readiness, %Foundation.Yaml.Readiness{})
         liveness = Map.get(app_config, :liveness)
 
+        # Sorted by uptime, oldest first, instead of Monitor.list/0's order, which Erlang
+        # does not promise is by start time
         children =
-          Enum.reduce(deployed_monitored_apps[name] || [], [], fn app_info, acc ->
-            # credo:disable-for-lines:1
-            case update_monitored_app_name(app_info, monitoring) do
-              %{status: :running} = app_status ->
-                [app_status] ++ acc
-
-              app_status ->
-                acc ++ [app_status]
-            end
-          end)
+          (deployed_monitored_apps[name] || [])
+          |> Enum.map(&update_monitored_app_name(&1, monitoring))
+          |> Enum.sort_by(&instance_started_at/1, {:asc, DateTime})
 
         config = Catalog.config(name)
 
@@ -361,6 +356,11 @@ defmodule Deployer.Status.Application do
       db_version: node_db_version(node, true)
     }
   end
+
+  # A monitor state written before a relup has no started_at until its next update, so
+  # sort it as the newest instead of crashing DateTime's comparison on a nil
+  defp instance_started_at(%{started_at: %DateTime{} = started_at}), do: started_at
+  defp instance_started_at(_app_status), do: ~U[9999-12-31 23:59:59Z]
 
   defp update_monitored_app_name(
          %{name: name, sname: sname, language: language, node: node},

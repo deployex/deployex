@@ -73,6 +73,7 @@ defmodule DeployexWeb.ApplicationsLive do
           ask={@ask}
           sent={@sent}
           cleared={@cleared}
+          sort_dir={@sort_dir}
         />
       </div>
     </Layouts.app>
@@ -119,6 +120,7 @@ defmodule DeployexWeb.ApplicationsLive do
      |> assign(:ask, nil)
      |> assign(:sent, MapSet.new())
      |> assign(:cleared, %{})
+     |> assign(:sort_dir, :asc)
      |> assign(:yaml_config, yaml_config)
      |> assign(:current_path, "/applications")}
   end
@@ -200,6 +202,12 @@ defmodule DeployexWeb.ApplicationsLive do
     do:
       {:noreply,
        push_patch(socket, to: Filter.path(Filter.toggle(tags, {"status", "attention"})))}
+
+  def handle_event("toggle-instance-sort", _params, %{assigns: %{sort_dir: :asc}} = socket),
+    do: {:noreply, assign(socket, :sort_dir, :desc)}
+
+  def handle_event("toggle-instance-sort", _params, socket),
+    do: {:noreply, assign(socket, :sort_dir, :asc)}
 
   def handle_event("show-instance", %{"name" => name, "sname" => sname}, socket) do
     {:noreply,
