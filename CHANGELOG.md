@@ -2,8 +2,12 @@
 
 ## 1.1.1 ()
 
+### Enhancements
+ * [`PULL-493`](https://github.com/deployex/deployex/pull/493) Sort each app's instance list on the dashboard by uptime (oldest first), with a per-app click-to-reverse toggle - previously the order came from an undocumented OTP ordering further reshuffled by grouping running instances first, so it tracked neither name nor start time
+
 ### Bug fixes
  * [`PULL-492`](https://github.com/deployex/deployex/pull/492) Resolve `exec-port`'s path from `mix.lock` instead of globbing `erlexec-*` in `releases.yaml`'s and `hot_upgrade.yaml`'s build jobs. Both build the previous release first without cleaning `_build`, so a release whose `erlexec` version differs from the one before it (2.6.3 for 1.0.1, 2.6.8 for 1.1.0) left two matching `erlexec-*/priv/exec-port` paths for the glob `PULL-474` added, and `ldd` failed to open the resulting multi-path string with an embedded newline
+ * [`PULL-493`](https://github.com/deployex/deployex/pull/493) "Restart all" terminated every instance of an app one at a time, each termination blocking on that instance's own graceful shutdown before the next one even started; instances now terminate concurrently, bounded by the slowest one instead of their sum, with the trailing `Catalog.cleanup` call in that fan-out bounded by its own timeout so a stuck filesystem op cannot deadlock the Worker GenServer. Also fixes the notifications bell panel, which could not scroll past its item cap: the item list was missing `overflow`/`min-height`, and `Phoenix.LiveView.JS.toggle`'s default inline `display: block` silently overrode the panel's `display: flex`
 
 ## 1.1.0 🚀 (2026-12-17)
 
