@@ -174,9 +174,9 @@ defmodule DeployexWeb.ApplicationsLive.Board do
     required: true,
     doc: "name => version, for a ghosted version cleared a moment ago"
 
-  attr :sort_dir, :atom,
-    default: :asc,
-    doc: "how each app's instances are sorted by uptime, oldest or newest first"
+  attr :sort_dir, :map,
+    default: %{},
+    doc: "app name => :asc or :desc, how that app's instances are sorted by uptime"
 
   def app_table(assigns) do
     assigns = assign(assigns, :columns, @columns)
@@ -244,7 +244,7 @@ defmodule DeployexWeb.ApplicationsLive.Board do
             ask={@ask}
             sent={@sent}
             cleared={@cleared[app.name]}
-            sort_dir={@sort_dir}
+            sort_dir={Map.get(@sort_dir, app.name, :asc)}
           />
         </div>
       </div>
@@ -406,6 +406,7 @@ defmodule DeployexWeb.ApplicationsLive.Board do
             class="dx-chip dx-chip-btn"
             aria-label={"Sort instances by uptime, #{if @sort_dir == :asc, do: "newest", else: "oldest"} first"}
             phx-click="toggle-instance-sort"
+            phx-value-name={@app.name}
           >
             Uptime
             <Icons.icon

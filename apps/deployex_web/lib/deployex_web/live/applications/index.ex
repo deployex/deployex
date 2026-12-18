@@ -120,7 +120,7 @@ defmodule DeployexWeb.ApplicationsLive do
      |> assign(:ask, nil)
      |> assign(:sent, MapSet.new())
      |> assign(:cleared, %{})
-     |> assign(:sort_dir, :asc)
+     |> assign(:sort_dir, %{})
      |> assign(:yaml_config, yaml_config)
      |> assign(:current_path, "/applications")}
   end
@@ -203,11 +203,12 @@ defmodule DeployexWeb.ApplicationsLive do
       {:noreply,
        push_patch(socket, to: Filter.path(Filter.toggle(tags, {"status", "attention"})))}
 
-  def handle_event("toggle-instance-sort", _params, %{assigns: %{sort_dir: :asc}} = socket),
-    do: {:noreply, assign(socket, :sort_dir, :desc)}
-
-  def handle_event("toggle-instance-sort", _params, socket),
-    do: {:noreply, assign(socket, :sort_dir, :asc)}
+  def handle_event("toggle-instance-sort", %{"name" => name}, socket) do
+    {:noreply,
+     update(socket, :sort_dir, fn sort_dir ->
+       Map.update(sort_dir, name, :desc, &if(&1 == :asc, do: :desc, else: :asc))
+     end)}
+  end
 
   def handle_event("show-instance", %{"name" => name, "sname" => sname}, socket) do
     {:noreply,
