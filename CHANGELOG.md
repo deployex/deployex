@@ -1,5 +1,13 @@
 # CHANGELOG (1.0.X)
 
+## 1.1.1 ()
+
+### Enhancements
+ * [`PULL-493`](https://github.com/deployex/deployex/pull/493) Sort each app's instance list on the dashboard by uptime (oldest first), with a per-app click-to-reverse toggle - previously the order came from an undocumented OTP ordering further reshuffled by grouping running instances first, so it tracked neither name nor start time
+
+### Bug fixes
+ * [`PULL-493`](https://github.com/deployex/deployex/pull/493) "Restart all" terminated every instance of an app one at a time, each termination blocking on that instance's own graceful shutdown before the next one even started; instances now terminate concurrently, bounded by the slowest one instead of their sum, with the trailing `Catalog.cleanup` call in that fan-out bounded by its own timeout so a stuck filesystem op cannot deadlock the Worker GenServer. Also fixes the notifications bell panel, which could not scroll past its item cap: the item list was missing `overflow`/`min-height`, and `Phoenix.LiveView.JS.toggle`'s default inline `display: block` silently overrode the panel's `display: flex`
+
 ## 1.1.0 🚀 (2026-12-17)
 
 ### Backwards incompatible changes
@@ -24,6 +32,7 @@
  * [`PULL-483`](https://github.com/deployex/deployex/pull/483) Add a `checksum/account-name` pod-template annotation to the Helm chart's StatefulSet, covering `deployexConfig.account_name`. Every other `deployex.yaml` setting is read again by DeployEx itself and needs no such annotation, but `account_name` feeds `Foundation.ConfigProvider.Env.Config`, which runs once at boot; a chart user who changed it with `helm upgrade` alone kept the old value - every application looping `{:error, :enoent}` against the old storage path - until something else happened to replace the pod
  * [`PULL-485`](https://github.com/deployex/deployex/pull/485) Cache the applications list as a name-keyed map in `Catalog.Local.node_info/1`, instead of a linear scan per call. The Logs and Terminal pages both call it once per instance they list, so on a single DeployEx pod with many distinct monitored apps, that scan turned those two pages' load time into seconds while every other page stayed fast
  * [`PULL-488`](https://github.com/deployex/deployex/pull/488) Stop `Sentinel.Logs.Server`'s `tail -F` OS processes, and delete their ETS tables, for an application removed from `deployex.yaml`. `Host.Terminal.new/1`'s returned pid was never kept anywhere, so nothing could ever stop these terminals; on an application removal they, their underlying OS processes and their log tables ran forever, for as long as the DeployEx node itself stayed up
+ * [`PULL-492`](https://github.com/deployex/deployex/pull/492) Resolve `exec-port`'s path from `mix.lock` instead of globbing `erlexec-*` in `releases.yaml`'s and `hot_upgrade.yaml`'s build jobs - a CI script fix only, no dependency change. Both jobs build the previous release first without cleaning `_build`, so the first release pinning a different `erlexec` version than the one before it (2.6.3 for 1.0.1, 2.6.8 for 1.1.0) left two matching `erlexec-*/priv/exec-port` paths for the glob `PULL-474` added, and `ldd` failed to open the resulting multi-path string with an embedded newline. This is why the `1.1.0` tag points at this commit rather than `PULL-491`'s: the first attempt to build and publish the 1.1.0 release failed on this bug, so the tag was moved here once it was fixed
 
 ## 1.0.1 🚀 (2026-12-11)
 
