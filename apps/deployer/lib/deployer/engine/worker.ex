@@ -779,7 +779,14 @@ defmodule Deployer.Engine.Worker do
     current_deployment = deployments[state.current]
     if current_deployment.timer_ref, do: Process.cancel_timer(current_deployment.timer_ref)
 
-    Enum.each(deployments, fn {_instance, deployment} -> terminate_node(state, deployment) end)
+    # Concurrent: each instance's own Monitor.Application waits out that instance's graceful
+    # shutdown independently, so fanning out here bounds the wait by the slowest instance
+    # instead of their sum, one at a time
+    deployments
+    |> Enum.map(fn {_instance, deployment} ->
+      Task.async(fn -> terminate_node(state, deployment) end)
+    end)
+    |> Task.await_many(:infinity)
 
     port_sets = Enum.map(0..replicas, &build_ports_by_index(replica_ports, &1))
     {deployment_to_terminate, port_sets} = keep_previous_deployment(state, port_sets)
@@ -797,13 +804,29 @@ defmodule Deployer.Engine.Worker do
     }
   end
 
+  # Catalog.cleanup is plain file I/O with no timeout of its own, so a stuck disk or a
+  # hung network mount would otherwise block this task, and so Task.await_many below,
+  # forever. Bounding it here lets a slow cleanup be skipped instead of deadlocking
+  # every deploy and restart on this worker
+  @cleanup_timeout_ms :timer.seconds(10)
+
   defp terminate_node(_state, %Engine.Deployment{sname: nil}), do: :ok
 
   defp terminate_node(state, %Engine.Deployment{sname: sname} = deployment) do
     Logger.info(" # Terminating node: #{sname}")
     Foundation.Notifications.notify("deployment_shutdown", %{node: node(), sname: sname})
     if deployment.state != :stopped, do: Monitor.stop_service(state.name, sname)
-    Catalog.cleanup(sname)
+
+    task = Task.async(Catalog, :cleanup, [sname])
+
+    case Task.yield(task, @cleanup_timeout_ms) || Task.shutdown(task) do
+      {:ok, _result} ->
+        :ok
+
+      nil ->
+        Logger.warning(" # Catalog.cleanup timed out for #{sname}, leaving it for later")
+        :ok
+    end
   end
 
   defp previous_ports(%{deployment_to_terminate: %Engine.Deployment{ports: ports}}), do: [ports]

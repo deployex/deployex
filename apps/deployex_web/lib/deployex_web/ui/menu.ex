@@ -15,6 +15,11 @@ defmodule DeployexWeb.UI.Menu do
   attr :panel_class, :any, default: nil
   attr :panel_role, :string, default: nil
   attr :panel_label, :string, default: nil
+
+  attr :display, :string,
+    default: "block",
+    doc: "the panel's CSS display when open, for a panel_class that needs flex"
+
   slot :button, required: true, doc: "the button content"
   slot :inner_block, required: true, doc: "the panel content, usually `item/1` entries"
 
@@ -35,7 +40,7 @@ defmodule DeployexWeb.UI.Menu do
         aria-label={@label}
         aria-expanded="false"
         aria-controls={"#{@id}-panel"}
-        phx-click={toggle(@id)}
+        phx-click={toggle(@id, @display)}
       >
         {render_slot(@button)}
       </button>
@@ -70,8 +75,8 @@ defmodule DeployexWeb.UI.Menu do
     """
   end
 
-  defp toggle(id) do
-    JS.toggle(to: "##{id}-panel")
+  defp toggle(id, display) do
+    JS.toggle(to: "##{id}-panel", display: display)
     |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: "##{id}-button")
     |> JS.focus_first(to: "##{id}-panel")
   end

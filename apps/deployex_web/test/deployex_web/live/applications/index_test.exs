@@ -45,6 +45,19 @@ defmodule DeployexWeb.Applications.IndexTest do
     )
   end
 
+  # Two instances of one app, in ascending (oldest first) order by default
+  defp two_instance_app(name) do
+    app = FixtureStatus.application(%{name: name})
+    [instance] = app.children
+
+    older = %{instance | sname: "#{name}-old", node: FixtureStatus.node("#{name}-old")}
+    newer = %{instance | sname: "#{name}-new", node: FixtureStatus.node("#{name}-new")}
+
+    %{app | children: [older, newer]}
+  end
+
+  defp position(html, text), do: html |> :binary.match(text) |> elem(0)
+
   defp stub_monitoring(apps) do
     test_pid = self()
 
@@ -555,5 +568,27 @@ defmodule DeployexWeb.Applications.IndexTest do
 
     html = view |> element("#instance-myphoenixapp-abc123-limits") |> render_click()
     assert html =~ "No reading yet."
+  end
+
+  @tag :capture_log
+  test "the uptime sort toggle reorders only the app whose button was clicked", %{conn: conn} do
+    stub_monitoring([two_instance_app("appone"), two_instance_app("apptwo")])
+
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    view |> element("#app-appone-toggle") |> render_click()
+    html = view |> element("#app-apptwo-toggle") |> render_click()
+
+    assert position(html, "appone-old") < position(html, "appone-new")
+    assert position(html, "apptwo-old") < position(html, "apptwo-new")
+
+    html =
+      view
+      |> element(~s(#app-appone button[phx-click="toggle-instance-sort"]))
+      |> render_click()
+
+    # Only appone's instances flip; apptwo's order is untouched
+    assert position(html, "appone-new") < position(html, "appone-old")
+    assert position(html, "apptwo-old") < position(html, "apptwo-new")
   end
 end
