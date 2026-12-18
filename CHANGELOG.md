@@ -1,5 +1,10 @@
 # CHANGELOG (1.0.X)
 
+## 1.1.1 ()
+
+### Bug fixes
+ * [`PULL-492`](https://github.com/deployex/deployex/pull/492) Resolve `exec-port`'s path from `mix.lock` instead of globbing `erlexec-*` in `releases.yaml`'s and `hot_upgrade.yaml`'s build jobs. Both build the previous release first without cleaning `_build`, so a release whose `erlexec` version differs from the one before it (2.6.3 for 1.0.1, 2.6.8 for 1.1.0) left two matching `erlexec-*/priv/exec-port` paths for the glob `PULL-474` added, and `ldd` failed to open the resulting multi-path string with an embedded newline
+
 ## 1.1.0 🚀 (2026-12-17)
 
 ### Backwards incompatible changes
