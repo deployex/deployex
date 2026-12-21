@@ -161,7 +161,7 @@ jobs:
         run: mix hex.audit
 
       - name: Mix Sobelow
-        run: mix sobelow -r apps/deployex_web --exit --threshold medium --skip -i Config.HTTPS
+        run: mix sobelow -r apps/deployex_web --exit medium --threshold medium --skip -i Config.HTTPS
 
       - name: Formatted
         run: mix format --check-formatted
