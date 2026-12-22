@@ -9,11 +9,9 @@ defmodule Deployer.Language.Adapter do
   alias Deployer.Monitor
 
   @doc """
-  Builds the shell script that runs for `command`. `"start"` boots the release at
-  `executable_path`, in whatever way this language expects. Any other command (a pre-command)
-  runs as a plain shell line instead and ignores `executable_path` - only Elixir's
-  `bin/<app> eval ...` idiom needs it, see `Deployer.Language.Elixir.start_command/3` and
-  `Deployer.Language.Common.exec_pre_command/1`.
+  Builds the shell script that execs the release at `executable_path` with `command`.
+  Only "start" boots a release - any other command (a pre-command, say) is not something
+  every language's release runs itself, see `Deployer.Language.Common.command_not_supported/2`.
   """
   @callback start_command(
               state :: Monitor.t(),

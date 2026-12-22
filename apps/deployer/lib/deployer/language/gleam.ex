@@ -27,10 +27,11 @@ defmodule Deployer.Language.Gleam do
     """
   end
 
-  # Only "start" boots the release itself. Any other command (a pre-command) runs as a plain
-  # shell line instead - a Gleam release has no `eval`-style entry point like Elixir's.
+  # Only "start" is a release boot command - anything else (a pre-command, say) is not
+  # something a gleam release runs itself.
   @impl true
-  def start_command(_state, _executable_path, command), do: Common.exec_pre_command(command)
+  def start_command(state, _executable_path, command),
+    do: Common.command_not_supported(state, command)
 
   @impl true
   def ready_from_boot_status?(status), do: status in [{:started, :started}, {:starting, :started}]

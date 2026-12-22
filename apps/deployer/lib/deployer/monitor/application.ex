@@ -747,6 +747,12 @@ defmodule Deployer.Monitor.Application do
   defp keep_secret_env(nil), do: Process.delete(@secret_env_key)
   defp keep_secret_env(env), do: Process.put(@secret_env_key, Redacted.wrap(env))
 
+  # A pre-command that is a plain script, not an eval expression, is one `rel/overlays` ships
+  # at the root of the release - this is where it is found, the same root bin_path/2 itself
+  # builds the executable's own path from
+  defp release_root(sname, :new), do: Catalog.new_path(sname)
+  defp release_root(sname, :current), do: Catalog.current_path(sname)
+
   defp execute_pre_commands(state, pre_commands, bin_service, secret_env \\ [])
 
   defp execute_pre_commands(_state, pre_commands, _bin_service, _secret_env)
@@ -770,6 +776,7 @@ defmodule Deployer.Monitor.Application do
 
       Commander.run(run_app_bin(state, migration_exec, pre_command), [
         :sync,
+        {:cd, release_root(sname, bin_service) |> to_charlist},
         {:env, os_env(secret_env)},
         {:stdout, Catalog.stdout_path(sname) |> to_charlist, [:append, {:mode, 0o600}]},
         {:stderr, Catalog.stderr_path(sname) |> to_charlist, [:append, {:mode, 0o600}]}
@@ -819,6 +826,7 @@ defmodule Deployer.Monitor.Application do
         # Its own process group, so a stop also ends the BEAM that `bin/app eval` starts
         {:group, 0},
         :kill_group,
+        {:cd, release_root(sname, run.bin_service) |> to_charlist},
         {:env, os_env(secret_env)},
         {:stdout, Catalog.stdout_path(sname) |> to_charlist, [:append, {:mode, 0o600}]},
         {:stderr, Catalog.stderr_path(sname) |> to_charlist, [:append, {:mode, 0o600}]}

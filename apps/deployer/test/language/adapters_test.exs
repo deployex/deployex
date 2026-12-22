@@ -47,7 +47,7 @@ defmodule Deployer.Language.AdaptersTest do
                )
     end
 
-    test "elixir: any command of the release is run, a pre-command included" do
+    test "elixir: any eval pre-command goes through the release" do
       command =
         Language.Elixir.start_command(
           state("elixir", "myelixir-abc123"),
@@ -56,6 +56,14 @@ defmodule Deployer.Language.AdaptersTest do
         )
 
       assert String.ends_with?(command, "/opt/app/bin/app eval MyApp.Release.migrate\n")
+    end
+
+    test "elixir: a pre-command that is not eval runs as its own plain shell line" do
+      assert Language.Elixir.start_command(
+               state("elixir", "myelixir-abc123"),
+               "/opt/app/bin/app",
+               "./migrate.sh"
+             ) == Enum.join([@limit, "./migrate.sh", ""], "\n")
     end
 
     test "erlang: the release is run in the foreground, with what relx reads from the env" do
@@ -114,24 +122,14 @@ defmodule Deployer.Language.AdaptersTest do
     end
 
     for {language, adapter} <- [{"erlang", Language.Erlang}, {"gleam", Language.Gleam}] do
-      test "#{language}: a command that is not start runs as a plain shell line" do
+      test "#{language}: a command that is not start is not run" do
         state = state(unquote(language), "my#{unquote(language)}-abc123")
 
-        assert unquote(adapter).start_command(state, "/opt/app/bin/app", "eval x") ==
-                 Enum.join([@limit, "eval x", ""], "\n")
+        assert capture_log(fn ->
+                 assert unquote(adapter).start_command(state, "/opt/app/bin/app", "eval x") =~
+                          ~r/^echo "Running not supported for language: #{unquote(language)}, /
+               end) =~ "command: eval x"
       end
-    end
-
-    test "unsupported: start is not run, but any other command runs as a plain shell line" do
-      state = state("go", "mygo-abc123")
-
-      assert capture_log(fn ->
-               assert Language.Unsupported.start_command(state, "/opt/app/bin/app", "start") =~
-                        ~r/^echo "Running not supported for language: go, /
-             end) =~ "command: start"
-
-      assert Language.Unsupported.start_command(state, "/opt/app/bin/app", "eval x") ==
-               Enum.join([@limit, "eval x", ""], "\n")
     end
   end
 

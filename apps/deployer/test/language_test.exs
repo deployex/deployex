@@ -16,24 +16,13 @@ defmodule Deployer.LanguageTest do
     assert Language.adapter_for(nil) == Language.Unsupported
   end
 
-  test "Unsupported echoes a no-op and logs a warning instead of booting anything" do
+  test "Unsupported echoes a no-op and logs a warning instead of running anything" do
     state = %Deployer.Monitor{sname: "myapp-abc123", language: "go"}
 
     assert capture_log(fn ->
              assert Language.Unsupported.start_command(state, "/bin/myapp", "start") =~
                       "echo \"Running not supported for language: go, sname: myapp-abc123, command: start\""
            end) =~ "Running not supported for language: go"
-  end
-
-  test "Unsupported runs a pre-command as a plain shell line instead of echoing a no-op" do
-    state = %Deployer.Monitor{sname: "myapp-abc123", language: "go"}
-
-    assert capture_log(fn ->
-             script = Language.Unsupported.start_command(state, "/bin/myapp", "./migrate.sh")
-
-             refute script =~ "not supported"
-             assert script =~ "./migrate.sh"
-           end) == ""
   end
 
   test "Unsupported never hot-upgrades and is only ready from the plain boot status" do
