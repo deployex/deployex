@@ -233,7 +233,7 @@ Expected JSON format for `current.json`:
 }
 ```
 
-Each pre-command of an Elixir app runs in a shell as `bin/<monitored_app> <pre-command>`. Quote an expression that has parentheses or spaces, for example `"eval 'MyApp.Release.migrate(:all)'"`. For Erlang, Gleam, and any other language, a pre-command runs as a plain shell line instead, since none of them has an `eval`-style entry point like Elixir's - for example `"./migrate.sh"` or `"my-cli migrate"`.
+Each pre-command of an Elixir app runs in a shell as `bin/<monitored_app> <pre-command>`: write only the `<pre-command>` part in `pre_commands`, for example `"eval MyApp.Migrator.create"` - DeployEx prepends `bin/<monitored_app>` itself, so including it in the stored command runs it twice. Quote an expression that has parentheses or spaces, for example `"eval 'MyApp.Release.migrate(:all)'"`. For Erlang, Gleam, and any other language, a pre-command runs as a plain shell line instead, since none of them has an `eval`-style entry point like Elixir's - for example `"./migrate.sh"` or `"my-cli migrate"`.
 
 ##### Signed releases
 
