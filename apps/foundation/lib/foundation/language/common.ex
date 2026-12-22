@@ -1,6 +1,6 @@
-defmodule Deployer.Language.Common do
+defmodule Foundation.Language.Common do
   @moduledoc """
-  Shell-building helpers shared by every `Deployer.Language.Adapter` implementation's
+  Shell-building helpers shared by every `Foundation.Language.Adapter` implementation's
   `start_command/3`.
   """
 
@@ -40,6 +40,13 @@ defmodule Deployer.Language.Common do
   end
 
   @doc """
+  What `ps -ax` shows of the VM of a release that ships its own ERTS, the one of the
+  instance `sname` of `name`.
+  """
+  @spec release_vm_pattern(name :: String.t(), sname :: String.t()) :: String.t()
+  def release_vm_pattern(name, sname), do: "#{name}/#{sname}/current/erts-*.*/bin/beam.smp"
+
+  @doc """
   The export of the distribution cookie DeployEx runs with, so it can connect to the node.
   """
   @spec release_cookie_export() :: String.t()
@@ -60,7 +67,7 @@ defmodule Deployer.Language.Common do
   @doc """
   The no-op `start_command/3` fallback for a command a language's release does not run,
   such as a pre-command for erlang or gleam, which only run "start" themselves - and for
-  `Deployer.Language.Unsupported`, every command.
+  `Foundation.Language.Unsupported`, every command.
   """
   def command_not_supported(%{sname: sname, language: language}, command) do
     msg = "Running not supported for language: #{language}, sname: #{sname}, command: #{command}"

@@ -87,6 +87,31 @@ defmodule Foundation.CatalogTest do
     end
   end
 
+  # An application of a language DeployEx has no adapter for, next to the configured ones
+  defp with_unsupported_application(name) do
+    applications = Application.fetch_env!(:foundation, :applications)
+
+    on_exit(fn ->
+      Application.put_env(:foundation, :applications, applications)
+      Foundation.Catalog.refresh_applications_cache()
+    end)
+
+    Application.put_env(:foundation, :applications, [
+      %{hd(applications) | name: name, language: "python"} | applications
+    ])
+
+    Foundation.Catalog.refresh_applications_cache()
+
+    Foundation.Catalog.create_sname(name)
+  end
+
+  test "bin_path/2 is nothing for an application of a language with no adapter" do
+    sname = with_unsupported_application("mypython")
+
+    assert Catalog.bin_path(sname, :current) == nil
+    assert Catalog.bin_path(sname, :new) == nil
+  end
+
   test "versions/2", %{name: name} do
     assert Catalog.versions(name, []) == []
   end

@@ -6,6 +6,7 @@ defmodule DeployexWeb.Instances do
 
   alias Foundation.Catalog
   alias Foundation.Common
+  alias Foundation.Language
   alias Foundation.Rpc
 
   @rpc_timeout 1_000
@@ -39,16 +40,35 @@ defmodule DeployexWeb.Instances do
 
   def language(name_or_sname) do
     case Catalog.node_info(name_or_sname) do
-      %{language: language} when language in ["elixir", "erlang", "gleam"] ->
-        language
+      %{language: language} when is_binary(language) ->
+        if Language.supported?(language), do: language, else: configured_language(name_or_sname)
 
       _ ->
-        case Enum.find(Catalog.applications(), &(&1.name == name_or_sname)) do
-          %{language: language} -> language
-          _ -> "elixir"
-        end
+        configured_language(name_or_sname)
     end
   end
+
+  defp configured_language(name) do
+    case Enum.find(Catalog.applications(), &(&1.name == name)) do
+      %{language: language} -> language
+      _ -> "elixir"
+    end
+  end
+
+  @doc """
+  Whether the shell of an app or an instance is IEx. It is the Erlang shell otherwise, and
+  DeployEx itself has IEx.
+  """
+  @spec iex?(String.t()) :: boolean()
+  def iex?("deployex"), do: true
+  def iex?(name_or_sname), do: iex_language?(language(name_or_sname))
+
+  @doc """
+  Whether the shell of a language is IEx.
+  """
+  @spec iex_language?(String.t() | nil) :: boolean()
+  def iex_language?("deployex"), do: true
+  def iex_language?(language), do: Language.adapter_for(language).shell_kind() == :iex
 
   @doc """
   Returns how a node takes part in the OTP distribution: its protocol, whether it runs hidden, and the

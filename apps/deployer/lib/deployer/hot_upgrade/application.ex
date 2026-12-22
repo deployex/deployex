@@ -127,7 +127,7 @@ defmodule Deployer.HotUpgrade.Application do
   alias Deployer.HotUpgrade.Protocols
   alias Deployer.HotUpgrade.Relup
   alias Deployer.HotUpgrade.VersionUpdate
-  alias Deployer.Language
+  alias Foundation.Language
   alias Foundation.Rpc
 
   @typedoc """
@@ -537,7 +537,7 @@ defmodule Deployer.HotUpgrade.Application do
        ) do
     # The .appup is already in lib/<app>-<vsn>/ebin/, where rebar3_jellyfish_plugin writes
     # it at build time. Only the .rel rename that rebar3/relx releases need is done here -
-    # see Deployer.Language.Adapter#prepare_release_path/3.
+    # see Foundation.Language.Adapter#prepare_release_path/3.
     Language.adapter_for(language).prepare_release_path(name, to_version, current_path)
 
     Rpc.call(

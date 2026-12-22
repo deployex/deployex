@@ -1,9 +1,9 @@
-defmodule Deployer.LanguageTest do
+defmodule Foundation.LanguageTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
 
-  alias Deployer.Language
+  alias Foundation.Language
 
   test "resolves the three supported languages to their adapter" do
     assert Language.adapter_for("elixir") == Language.Elixir
@@ -16,8 +16,14 @@ defmodule Deployer.LanguageTest do
     assert Language.adapter_for(nil) == Language.Unsupported
   end
 
+  test "supported?/1 is true for the three languages only" do
+    assert Enum.all?(["elixir", "erlang", "gleam"], &Language.supported?/1)
+    refute Language.supported?("go")
+    refute Language.supported?(nil)
+  end
+
   test "Unsupported echoes a no-op and logs a warning instead of running anything" do
-    state = %Deployer.Monitor{sname: "myapp-abc123", language: "go"}
+    state = %{sname: "myapp-abc123", language: "go"}
 
     assert capture_log(fn ->
              assert Language.Unsupported.start_command(state, "/bin/myapp", "start") =~

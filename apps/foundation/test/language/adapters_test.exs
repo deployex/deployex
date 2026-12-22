@@ -1,12 +1,11 @@
-defmodule Deployer.Language.AdaptersTest do
+defmodule Foundation.Language.AdaptersTest do
   # The cookie and the mTLS setting are read from the application env
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
 
-  alias Deployer.Language
-  alias Deployer.Monitor
   alias Foundation.Common
+  alias Foundation.Language
 
   @limit ~s(if [ "$\(ulimit -n\)" = "unlimited" ] || [ "$\(ulimit -n\)" -gt 1048576 ]; ) <>
            "then ulimit -n 1048576; fi"
@@ -14,7 +13,7 @@ defmodule Deployer.Language.AdaptersTest do
   @unset_erlang "unset BINDIR ELIXIR_ERL_OPTIONS ROOTDIR"
 
   defp state(language, sname) do
-    %Monitor{
+    %{
       sname: sname,
       language: language,
       env: ["GREETING=hello world", "FLAG"],
@@ -135,6 +134,51 @@ defmodule Deployer.Language.AdaptersTest do
       assert Language.Gleam.ready_from_boot_status?({:starting, :started})
       refute Language.Elixir.ready_from_boot_status?({:starting, :started})
       refute Language.Erlang.ready_from_boot_status?({:starting, :started})
+    end
+  end
+
+  describe "executable_path/2" do
+    test "is the script of the release for elixir and erlang, and the shipment for gleam" do
+      assert Language.Elixir.executable_path("/srv/app/current", "myapp") ==
+               "/srv/app/current/bin/myapp"
+
+      assert Language.Erlang.executable_path("/srv/app/current", "myapp") ==
+               "/srv/app/current/bin/myapp"
+
+      assert Language.Gleam.executable_path("/srv/app/current", "myapp") ==
+               "/srv/app/current/erlang-shipment"
+    end
+
+    test "is nothing for a language DeployEx cannot run" do
+      assert Language.Unsupported.executable_path("/srv/app/current", "myapp") == nil
+    end
+  end
+
+  describe "leftover_process_pattern/2" do
+    test "is the VM of the release of the instance, for the three languages" do
+      for adapter <- [Language.Elixir, Language.Erlang, Language.Gleam] do
+        assert adapter.leftover_process_pattern("myapp", "myapp-abc123") ==
+                 "myapp/myapp-abc123/current/erts-*.*/bin/beam.smp"
+      end
+    end
+
+    test "is nothing for a language that started nothing" do
+      assert Language.Unsupported.leftover_process_pattern("myapp", "myapp-abc123") == nil
+    end
+  end
+
+  test "the shell is IEx for elixir, the Erlang shell for erlang and gleam, none otherwise" do
+    assert Language.Elixir.shell_kind() == :iex
+    assert Language.Erlang.shell_kind() == :erlang_shell
+    assert Language.Gleam.shell_kind() == :erlang_shell
+    assert Language.Unsupported.shell_kind() == nil
+  end
+
+  test "only an elixir node can run the readiness function of the YAML" do
+    assert Language.Elixir.readiness_function_supported?()
+
+    for adapter <- [Language.Erlang, Language.Gleam, Language.Unsupported] do
+      refute adapter.readiness_function_supported?()
     end
   end
 

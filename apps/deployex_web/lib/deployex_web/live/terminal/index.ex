@@ -541,7 +541,7 @@ defmodule DeployexWeb.TerminalLive do
       target: sname,
       title: sname,
       app: Instances.app(sname) || sname,
-      kind: if(language == "elixir", do: "IEx", else: "Erlang shell"),
+      kind: if(Instances.iex_language?(language), do: "IEx", else: "Erlang shell"),
       language: language
     }
   end

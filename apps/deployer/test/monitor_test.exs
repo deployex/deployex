@@ -199,6 +199,61 @@ defmodule Deployer.MonitorTest do
                "Version: 1.0.0 set but no /tmp/var/lib/deployex/service/#{name}/#{sname}/current/bin/#{name}"
     end
 
+    test "Running application - a language with no adapter starts nothing and kills nothing",
+         %{elixir_name: name, elixir_sname: sname, ports: ports} do
+      # The language of an application is read from the catalog: one that is configured
+      # is given a language DeployEx has no adapter for
+      applications = Application.fetch_env!(:foundation, :applications)
+
+      on_exit(fn ->
+        Application.put_env(:foundation, :applications, applications)
+        Catalog.refresh_applications_cache()
+      end)
+
+      Application.put_env(
+        :foundation,
+        :applications,
+        Enum.map(applications, fn
+          %{name: ^name} = application -> %{application | language: "python"}
+          application -> application
+        end)
+      )
+
+      Catalog.refresh_applications_cache()
+      test_pid_process = self()
+
+      Deployer.StatusMock
+      |> stub(:current_version_map, fn ^sname ->
+        send(test_pid_process, :version_read)
+        %Catalog.Version{version: "1.0.0", name: name, sname: sname}
+      end)
+
+      # Nothing is started, and when it stops there is no leftover process to look for
+      Host.CommanderMock
+      |> expect(:run_link, 0, fn _command, _options -> {:ok, test_pid_process, 1} end)
+      |> expect(:run, 0, fn _command, _options -> {:ok, test_pid_process} end)
+      |> stub(:stop, fn _pid -> :ok end)
+
+      assert capture_log(fn ->
+               assert {:ok, pid} =
+                        MonitorApp.start_service(%Service{
+                          name: name,
+                          sname: sname,
+                          language: "python",
+                          ports: ports,
+                          retry_delay_pre_commands: 10
+                        })
+
+               assert_receive :version_read, 1_000
+               # The monitor answers, so it did not crash on the missing executable
+               assert %{status: _status} = :sys.get_state(pid)
+               assert Process.alive?(pid)
+
+               assert :ok = MonitorApp.stop_service(name, sname)
+             end) =~
+               "Version: 1.0.0 set but the language of sname: #{sname} has no release DeployEx can run"
+    end
+
     test "Running application - no executable path - gleam", %{
       gleam_name: name,
       gleam_sname: sname,

@@ -62,4 +62,17 @@ defmodule DeployexWeb.InstancesTest do
     assert %{protocol: "TCP", hidden: false, groups: []} = Instances.distribution(:a@host, nil)
     assert Instances.distribution(:b@host, nil) == nil
   end
+
+  test "iex?/1 and iex_language?/1 say which shell an app has" do
+    assert DeployexWeb.Instances.iex?("deployex")
+    assert DeployexWeb.Instances.iex?("myelixir")
+    refute DeployexWeb.Instances.iex?("myerlang")
+    refute DeployexWeb.Instances.iex?("mygleam")
+
+    assert DeployexWeb.Instances.iex_language?("deployex")
+    assert DeployexWeb.Instances.iex_language?("elixir")
+    refute DeployexWeb.Instances.iex_language?("erlang")
+    refute DeployexWeb.Instances.iex_language?("python")
+    refute DeployexWeb.Instances.iex_language?(nil)
+  end
 end

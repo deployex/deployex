@@ -6,11 +6,11 @@ defmodule Deployer.Monitor.Application do
   require Logger
 
   alias Deployer.Engine
-  alias Deployer.Language
   alias Deployer.Monitor
   alias Deployer.Status
   alias Foundation.Catalog
   alias Foundation.Common
+  alias Foundation.Language
   alias Foundation.Redacted
   alias Foundation.Rpc
   alias Foundation.Yaml.Readiness
@@ -502,7 +502,8 @@ defmodule Deployer.Monitor.Application do
       )
     end
 
-    with true <- File.exists?(app_exec),
+    with :ok <- executable_known(app_exec),
+         true <- File.exists?(app_exec),
          {:ok, secret_env} <- secret_env(state),
          :ok <- notify_new_deploy.(),
          :ok <- Logger.info(" # Identified executable: #{app_exec}"),
@@ -547,6 +548,15 @@ defmodule Deployer.Monitor.Application do
         Logger.error("Version: #{version} set but no #{app_exec}")
         state
 
+      # Not tried again: nothing changes it but another language in the YAML
+      {:error, :language_not_supported} ->
+        Logger.error(
+          "Version: #{version} set but the language of sname: #{sname} has no release " <>
+            "DeployEx can run"
+        )
+
+        state
+
       # Starting without its secrets would only crash the application, so it waits and tries
       # again. The reason names the item, never a value
       {:error, {:secrets, reason}} ->
@@ -566,6 +576,10 @@ defmodule Deployer.Monitor.Application do
     end
   end
 
+  # A language with no adapter has no executable, see Foundation.Language.Unsupported
+  defp executable_known(nil), do: {:error, :language_not_supported}
+  defp executable_known(_app_exec), do: :ok
+
   # NOTE: Some commands need to run prior starting the application
   #       - Unset env vars from the deployex release to not mix with the monitored app release
   #       - Unset DeployEx's own DEPLOYEX_* variables, which hold its secrets with the env adapter
@@ -573,7 +587,7 @@ defmodule Deployer.Monitor.Application do
   #       - Export listening port that needs to be one per app
   #
   # What each language's release needs here differs (cookie placement, mTLS flags, how it is
-  # actually exec'd) - see Deployer.Language.Adapter and its elixir/erlang/gleam implementations.
+  # actually exec'd) - see Foundation.Language.Adapter and its elixir/erlang/gleam implementations.
   defp run_app_bin(%{language: language} = state, executable_path, command) do
     Language.adapter_for(language).start_command(state, executable_path, command)
   end
@@ -966,10 +980,17 @@ defmodule Deployer.Monitor.Application do
   # NOTE: The kill is needed for systems that have a different PID for the "/bin/app start"
   #       script and the bin/beam.smp process
   defp cleanup_beam_process(sname, wait_ms \\ 0) do
-    %{sname: sname, name: name} = Catalog.node_info(sname)
+    %{sname: sname, name: name, language: language} = Catalog.node_info(sname)
 
-    beam =
-      "ps -ax | grep \"#{name}/#{sname}/current/erts-*.*/bin/beam.smp\" | grep -v grep"
+    case Language.adapter_for(language).leftover_process_pattern(name, sname) do
+      # The process DeployEx started is the whole application, and it was stopped already
+      nil -> :ok
+      pattern -> kill_leftover_process(sname, pattern, wait_ms)
+    end
+  end
+
+  defp kill_leftover_process(sname, pattern, wait_ms) do
+    beam = "ps -ax | grep \"#{pattern}\" | grep -v grep"
 
     # One command, so the monitor asks once: it waits while the process is there
     wait =
