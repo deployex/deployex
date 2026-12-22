@@ -214,6 +214,25 @@ With a limit of 1048576 open files the sample application reported a limit of 10
 ### More than one pod
 
 Each pod has its own DeployEx, which reads `current.json` by itself.
+
+```
+             the fleet: one Service, round-robin to any pod
+      8080 ─────────┬───────────────┬───────────────┬── ...
+                    ▼               ▼               ▼
+             ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
+             │    pod 0    │ │    pod 1    │ │    pod 2    │   ...
+             │ (HAProxy +  │ │ (HAProxy +  │ │ (HAProxy +  │
+             │  DeployEx,  │ │  DeployEx,  │ │  DeployEx,  │
+             │  as above)  │ │  as above)  │ │  as above)  │
+             └──────┬──────┘ └──────┬──────┘ └──────┬──────┘
+                    │               │               │
+                    └───────┬───────┴───────┬───────┘
+                            │               │
+                  headless Service (deployex-peers):
+                  each DeployEx connects to the others,
+                  and deploys one pod at a time
+```
+
 This is what makes several of them work together, all of it in the [YAML](../yaml/README.md) and the manifest:
 
  * **They find each other.**
