@@ -33,11 +33,15 @@ defmodule Foundation.Language.Gleam do
 
   # Only "start" boots the release. Any other command (a pre-command) is just an OS-level
   # script - a gleam release has no `eval`-style entry point to run it through, unlike
-  # Elixir's. It still gets the application's env, ports and PATH, the same as "start" does.
+  # Elixir's. It still gets the application's env, ports and PATH, the same as "start" does,
+  # plus the node name and cookie: a script that migrates a database can end up connecting
+  # to the release over distribution instead of duplicating its startup.
   @impl true
-  def start_command(state, _executable_path, command) do
+  def start_command(%{sname: sname} = state, _executable_path, command) do
     """
     #{Common.environment(state)}
+    #{FoundationCommon.release_node_env(sname)}
+    #{Common.release_cookie_export()}
     #{command}
     """
   end

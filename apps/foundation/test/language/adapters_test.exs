@@ -150,6 +150,27 @@ defmodule Foundation.Language.AdaptersTest do
       end
     end
 
+    for {language, adapter} <- [{"erlang", Language.Erlang}, {"gleam", Language.Gleam}] do
+      test "#{language}: a pre-command script also gets the node name and cookie, like \"start\" does" do
+        sname = "my#{unquote(language)}-abc123"
+        state = state(unquote(language), sname)
+
+        script = unquote(adapter).start_command(state, "/opt/app/bin/app", "./migrate.sh")
+
+        assert script =~ Common.release_node_env(sname)
+        assert script =~ cookie_export()
+      end
+    end
+
+    test "unsupported: a pre-command script gets no node name or cookie - DeployEx has no release to connect to" do
+      state = state("go", "mygo-abc123")
+
+      script = Language.Unsupported.start_command(state, "/opt/app/bin/app", "./migrate.sh")
+
+      refute script =~ "RELEASE_NODE"
+      refute script =~ "RELEASE_COOKIE"
+    end
+
     test "unsupported: \"start\" is still not run" do
       state = state("go", "mygo-abc123")
 

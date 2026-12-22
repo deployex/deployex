@@ -4,7 +4,10 @@ defmodule Foundation.Language.Unsupported do
   `"gleam"`. Config still loads for it, and it still starts as a monitored OS process, but
   booting the release itself is not supported - `start_command/3` logs a warning and echoes
   a no-op for `"start"` instead of execing anything, and it never hot-upgrades. Any other
-  command (a pre-command) still runs as a plain OS-level script, the same as Erlang and Gleam.
+  command (a pre-command) still runs as a plain OS-level script, the same as Erlang and Gleam -
+  but only on a hot upgrade. A full deployment never calls it: `Deployer.Monitor.Application`
+  bails out before pre-commands run at all, for the same `nil` executable path that keeps it
+  from booting the application.
   """
   @behaviour Foundation.Language.Adapter
 

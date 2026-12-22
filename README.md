@@ -325,6 +325,8 @@ Both get the environment the application starts with: its `env` and ports from t
 
 For a container, a pre-command runs inside the DeployEx container, not a separate one, since that is where the application itself runs, see [DeployEx in a container](guides/docs/docker/README.md). The image ships `postgresql-client`, so an Ecto application whose structure.sql migrations shell out to `psql` needs nothing extra. A pre-command that needs some other client has to derive its own image from `deployex`'s and install it there.
 
+For a `language` DeployEx does not recognize, pre-commands only run on a hot upgrade. A full deployment never reaches them: DeployEx has no executable path to start that language's release with, and it bails out before pre-commands for the same reason it cannot boot the application itself.
+
 #### An `eval` expression
 
 Elixir only - Erlang and Gleam releases have no `eval`-style entry point to run it through.
@@ -363,7 +365,7 @@ bin/my_app eval MyApp.Release.migrate
 }
 ```
 
-The script runs from the root of the release, where `bin/` and `releases/` are (or, for Gleam, `erlang-shipment`), so its relative paths start there. The `bin/migrate` that `mix phx.gen.release` writes works the same way, as `"bin/migrate"`. For Erlang and Gleam, ship the script wherever their own build already places release files - a relx overlay for Erlang, or anything the Gleam build copies into the shipment - as long as it lands at the path `pre_commands` names.
+The script runs from the root of the release, where `bin/` and `releases/` are - for Gleam, that is the directory above `erlang-shipment`, not `erlang-shipment` itself, so its relative paths start there too. The `bin/migrate` that `mix phx.gen.release` writes works the same way, as `"bin/migrate"`. For Erlang, a relx overlay already copies files to that same root; for Gleam, copy the script next to `erlang-shipment` as a separate build step, since `gleam export erlang-shipment` writes only that directory. Either way, the script must land at the path `pre_commands` names, relative to the release root.
 
 #### When a pre-command fails
 
