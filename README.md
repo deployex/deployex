@@ -323,6 +323,8 @@ A pre-command takes one of two forms:
 
 Both get the environment the application starts with: its `env` and ports from the YAML and its secrets, with none of DeployEx's own variables.
 
+For a container, a pre-command runs inside the DeployEx container, not a separate one, since that is where the application itself runs, see [DeployEx in a container](guides/docs/docker/README.md). The image ships `postgresql-client`, so an Ecto application whose structure.sql migrations shell out to `psql` needs nothing extra. A pre-command that needs some other client has to derive its own image from `deployex`'s and install it there.
+
 #### An `eval` expression
 
 ```json
