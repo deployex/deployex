@@ -817,4 +817,8 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
     assert render_component(&Tags.lang/1, name: "gleam", small: true) =~ "dx-lang-sm"
     assert render_component(&Tags.lang/1, name: "erlang", label: "Erlang") =~ ~s(role="img")
   end
+
+  test "a language with no icon of its own falls back to a generic one" do
+    assert render_component(&Tags.lang/1, name: "go") =~ "dx-lang-unknown"
+  end
 end

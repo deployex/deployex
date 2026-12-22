@@ -10,16 +10,35 @@ defmodule Foundation.Language.Elixir do
   @impl true
   def executable_path(release_path, name), do: "#{release_path}/bin/#{name}"
 
+  # "start" boots the release, and an "eval ..." pre-command runs through it too: both are
+  # arguments of the release's own executable. Anything else is a script of the release,
+  # run as it is written, from the root of the release.
+  #
+  # The three get the same environment. A script that migrates a database ends up running
+  # the release itself, so it needs what the release needs: the env of the application from
+  # the YAML, its ports, and DeployEx's own RELEASE_* and DEPLOYEX_* variables out of the
+  # way, which would otherwise name DeployEx's release to the script of the application
+  # and hand it DeployEx's secrets.
+  @impl true
+  def start_command(state, executable_path, "start" = command),
+    do: script(state, "#{executable_path} #{command}")
+
+  @impl true
+  def start_command(state, executable_path, "eval " <> _ = command),
+    do: script(state, "#{executable_path} #{command}")
+
+  @impl true
+  def start_command(state, _executable_path, command), do: script(state, command)
+
   # The distribution cookie is set as the erlang and gleam adapters do. Without it the app
   # boots with its release default and DeployEx cannot connect over distribution when it
   # runs with a non-default cookie. It goes before the app's env, so a RELEASE_COOKIE in
   # there still wins.
-  @impl true
-  def start_command(%{sname: sname} = state, executable_path, command) do
+  defp script(%{sname: sname} = state, line) do
     """
     #{Common.environment(state, [Common.release_cookie_export()])}
     #{FoundationCommon.release_node_env(sname)}
-    #{executable_path} #{command}
+    #{line}
     """
   end
 
