@@ -58,15 +58,29 @@ defmodule Deployer.Language.Common do
   end
 
   @doc """
-  The no-op `start_command/3` fallback for a command a language's release does not run,
-  such as a pre-command for erlang or gleam, which only run "start" themselves - and for
-  `Deployer.Language.Unsupported`, every command.
+  The no-op `start_command/3` fallback for a boot command no adapter knows how to run - only
+  `"start"` on `Deployer.Language.Unsupported`, since DeployEx has no idea how to boot a release
+  in a language it does not recognize. A pre-command uses `exec_pre_command/1` instead, even for
+  `Unsupported`, since running a shell line needs no language-specific knowledge.
   """
   def command_not_supported(%{sname: sname, language: language}, command) do
     msg = "Running not supported for language: #{language}, sname: #{sname}, command: #{command}"
 
     Logger.warning(msg)
     "echo \"#{msg}\""
+  end
+
+  @doc """
+  The shell script for a pre-command: just the command string, run as a plain shell line
+  behind the open-files `ulimit` guard. Used by every adapter's `start_command/3` catch-all
+  for any command other than `"start"` - an Elixir release has its own `bin/<app> eval ...`
+  idiom instead, see `Deployer.Language.Elixir.start_command/3`.
+  """
+  def exec_pre_command(command) do
+    """
+    #{limit_open_files()}
+    #{command}
+    """
   end
 
   # The Erlang VM sizes its table of ports from the limit of open files, unless it is

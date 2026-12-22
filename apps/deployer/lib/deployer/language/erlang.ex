@@ -21,11 +21,10 @@ defmodule Deployer.Language.Erlang do
     """
   end
 
-  # Only "start" is a release boot command - anything else (a pre-command, say) is not
-  # something an erlang release runs itself.
+  # Only "start" boots the release itself. Any other command (a pre-command) runs as a plain
+  # shell line instead - an Erlang release has no `eval`-style entry point like Elixir's.
   @impl true
-  def start_command(state, _executable_path, command),
-    do: Common.command_not_supported(state, command)
+  def start_command(_state, _executable_path, command), do: Common.exec_pre_command(command)
 
   @impl true
   def ready_from_boot_status?(status), do: status == {:started, :started}

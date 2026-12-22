@@ -114,14 +114,24 @@ defmodule Deployer.Language.AdaptersTest do
     end
 
     for {language, adapter} <- [{"erlang", Language.Erlang}, {"gleam", Language.Gleam}] do
-      test "#{language}: a command that is not start is not run" do
+      test "#{language}: a command that is not start runs as a plain shell line" do
         state = state(unquote(language), "my#{unquote(language)}-abc123")
 
-        assert capture_log(fn ->
-                 assert unquote(adapter).start_command(state, "/opt/app/bin/app", "eval x") =~
-                          ~r/^echo "Running not supported for language: #{unquote(language)}, /
-               end) =~ "command: eval x"
+        assert unquote(adapter).start_command(state, "/opt/app/bin/app", "eval x") ==
+                 Enum.join([@limit, "eval x", ""], "\n")
       end
+    end
+
+    test "unsupported: start is not run, but any other command runs as a plain shell line" do
+      state = state("go", "mygo-abc123")
+
+      assert capture_log(fn ->
+               assert Language.Unsupported.start_command(state, "/opt/app/bin/app", "start") =~
+                        ~r/^echo "Running not supported for language: go, /
+             end) =~ "command: start"
+
+      assert Language.Unsupported.start_command(state, "/opt/app/bin/app", "eval x") ==
+               Enum.join([@limit, "eval x", ""], "\n")
     end
   end
 

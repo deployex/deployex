@@ -124,7 +124,7 @@ What DeployEx adds to it is in [Hot-Upgrades](guides/docs/hot-upgrades/README.md
 - Rolled-back monitored app versions are ghosted, preventing their redeployment.
 - Ensures all nodes remain connected to the OTP distribution, including DeployEx itself.
 - Supports OTP distribution with mutual TLS (mTLS) for secure monitoring of apps and DeployEx.
-- Provides the ability to run pre-commands prior deployments for Database migrations or any other eval command.
+- Provides the ability to run pre-commands prior deployments for Database migrations or any other command.
 - Provides a friendly UI that only authenticated users can access, with admin and read-only roles:
   - The admin user and its password.
   - GitHub sign-in, for the emails and domains of an allow-list.
@@ -233,7 +233,7 @@ Expected JSON format for `current.json`:
 }
 ```
 
-Each pre-command of an Elixir app runs in a shell as `bin/<monitored_app> <pre-command>`. Quote an expression that has parentheses or spaces, for example `"eval 'MyApp.Release.migrate(:all)'"`.
+Each pre-command of an Elixir app runs in a shell as `bin/<monitored_app> <pre-command>`. Quote an expression that has parentheses or spaces, for example `"eval 'MyApp.Release.migrate(:all)'"`. For Erlang, Gleam, and any other language, a pre-command runs as a plain shell line instead, since none of them has an `eval`-style entry point like Elixir's - for example `"./migrate.sh"` or `"my-cli migrate"`.
 
 ##### Signed releases
 
@@ -310,9 +310,9 @@ For more information, please check [YAML Management](guides/docs/yaml/README.md)
 
 For more information, please check [Hot-Upgrades](guides/docs/hot-upgrades/README.md) details.
 
-### Pre-commands (Elixir only)
+### Pre-commands
 
-Your application will likely require database commands, such as migrations. DeployEx handles these through pre-commands specified in `current.json` under the `pre_commands` field. These commands will be executed in the order they are listed, before the application starts. If a pre-command fails, the release is not installed on that instance: a hot upgrade ghosts the version at once, and a full deployment retries until `deploy_rollback_timeout_ms` and then ghosts it. A hot upgrade gives its pre-commands up to `deploy_rollback_timeout_ms` from the moment they start. If they run longer, DeployEx stops them and ghosts the version. If they cannot start, or the application does not run again after them, DeployEx deploys the version fully instead, which runs the pre-commands, even if they already ran. If a pre-command is needed and does not require changes to the application itself, using pre-commands in conjunction with hotupgrade is ideal to avoid unnecessary downtime.
+Your application will likely require database commands, such as migrations. DeployEx handles these through pre-commands specified in `current.json` under the `pre_commands` field. These commands will be executed in the order they are listed, before the application starts. An Elixir pre-command runs as `bin/<app> <pre-command>`; for every other language it runs as a plain shell line - see [Version file (current.json)](#version-file-currentjson). If a pre-command fails, the release is not installed on that instance: a hot upgrade ghosts the version at once, and a full deployment retries until `deploy_rollback_timeout_ms` and then ghosts it. A hot upgrade gives its pre-commands up to `deploy_rollback_timeout_ms` from the moment they start. If they run longer, DeployEx stops them and ghosts the version. If they cannot start, or the application does not run again after them, DeployEx deploys the version fully instead, which runs the pre-commands, even if they already ran. If a pre-command is needed and does not require changes to the application itself, using pre-commands in conjunction with hotupgrade is ideal to avoid unnecessary downtime.
 
 ### 🔐 Secrets Requirements
 

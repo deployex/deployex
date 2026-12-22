@@ -889,95 +889,52 @@ defmodule Deployer.MonitorTest do
       assert :ok = MonitorApp.stop_service(name, sname)
     end
 
-    test "Running application with pre_commands not supported - gleam", %{
-      gleam_name: name,
-      gleam_sname: sname,
-      ports: ports
-    } do
-      test_event_ref = make_ref()
-      test_pid_process = self()
-      os_pid = 123_456
-      pre_commands = ["eval command1", "eval command2"]
-      language = "gleam"
+    for language <- ["erlang", "gleam"] do
+      test "Running application runs pre_commands as a plain shell line - #{language}", context do
+        language = unquote(language)
+        name = context[:"#{language}_name"]
+        sname = context[:"#{language}_sname"]
+        ports = context.ports
+        test_event_ref = make_ref()
+        test_pid_process = self()
+        os_pid = 123_456
+        pre_commands = ["./migrate.sh create", "./migrate.sh migrate"]
 
-      FixtureFiles.create_bin_files(language, sname)
+        FixtureFiles.create_bin_files(language, sname)
 
-      Deployer.StatusMock
-      |> stub(:current_version_map, fn ^sname ->
-        %Catalog.Version{version: "1.0.0", pre_commands: pre_commands, sname: sname, name: name}
-      end)
+        Deployer.StatusMock
+        |> stub(:current_version_map, fn ^sname ->
+          %Catalog.Version{version: "1.0.0", pre_commands: pre_commands, sname: sname, name: name}
+        end)
 
-      Host.CommanderMock
-      |> expect(:run_link, fn _command, _options ->
-        send(test_pid_process, {:handle_ref_event, test_event_ref})
-        {:ok, test_pid_process, os_pid}
-      end)
-      |> expect(:run, 3, fn commands, _options ->
-        assert commands =~ "eval command1" or commands =~ "eval command2" or commands =~ "kill -9"
-        {:ok, test_pid_process}
-      end)
-      |> stub(:stop, fn ^test_pid_process -> :ok end)
+        Host.CommanderMock
+        |> expect(:run_link, fn _command, _options ->
+          send(test_pid_process, {:handle_ref_event, test_event_ref})
+          {:ok, test_pid_process, os_pid}
+        end)
+        |> expect(:run, 3, fn commands, _options ->
+          refute commands =~ "not supported"
 
-      assert capture_log(fn ->
-               assert {:ok, _pid} =
-                        MonitorApp.start_service(%Service{
-                          name: name,
-                          sname: sname,
-                          language: language,
-                          ports: ports,
-                          readiness: %Readiness{type: :timeout, min_ready_ms: 10}
-                        })
+          assert commands =~ "./migrate.sh create" or commands =~ "./migrate.sh migrate" or
+                   commands =~ "kill -9"
 
-               assert_receive {:handle_ref_event, ^test_event_ref}, 1_000
+          {:ok, test_pid_process}
+        end)
+        |> stub(:stop, fn ^test_pid_process -> :ok end)
 
-               assert :ok = MonitorApp.stop_service(name, sname)
-             end) =~
-               "Running not supported for language: #{language}, sname: #{sname}, command: eval command1"
-    end
+        assert {:ok, _pid} =
+                 MonitorApp.start_service(%Service{
+                   name: name,
+                   sname: sname,
+                   language: language,
+                   ports: ports,
+                   readiness: %Readiness{type: :timeout, min_ready_ms: 10}
+                 })
 
-    test "Running application with pre_commands not supported - erlang", %{
-      erlang_name: name,
-      erlang_sname: sname,
-      ports: ports
-    } do
-      test_event_ref = make_ref()
-      test_pid_process = self()
-      os_pid = 123_456
-      pre_commands = ["eval command1", "eval command2"]
-      language = "erlang"
-      FixtureFiles.create_bin_files(language, sname)
+        assert_receive {:handle_ref_event, ^test_event_ref}, 1_000
 
-      Deployer.StatusMock
-      |> stub(:current_version_map, fn ^sname ->
-        %Catalog.Version{version: "1.0.0", pre_commands: pre_commands, sname: sname, name: name}
-      end)
-
-      Host.CommanderMock
-      |> expect(:run_link, fn _command, _options ->
-        send(test_pid_process, {:handle_ref_event, test_event_ref})
-        {:ok, test_pid_process, os_pid}
-      end)
-      |> expect(:run, 3, fn commands, _options ->
-        assert commands =~ "eval command1" or commands =~ "eval command2" or commands =~ "kill -9"
-        {:ok, test_pid_process}
-      end)
-      |> stub(:stop, fn ^test_pid_process -> :ok end)
-
-      assert capture_log(fn ->
-               assert {:ok, _pid} =
-                        MonitorApp.start_service(%Service{
-                          name: name,
-                          sname: sname,
-                          language: language,
-                          ports: ports,
-                          readiness: %Readiness{type: :timeout, min_ready_ms: 10}
-                        })
-
-               assert_receive {:handle_ref_event, ^test_event_ref}, 1_000
-
-               assert :ok = MonitorApp.stop_service(name, sname)
-             end) =~
-               "Running not supported for language: #{language}, sname: #{sname}, command: eval command1"
+        assert :ok = MonitorApp.stop_service(name, sname)
+      end
     end
 
     @tag :capture_log
