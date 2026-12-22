@@ -102,11 +102,20 @@ defmodule Deployer.Monitor.Application do
     {:reply, {:error, :application_is_not_running}, state}
   end
 
-  # A no-op while the instance is already running - only one that never started gets a
-  # fresh run_service, see Deployer.Monitor.retry_run_service/1
-  def handle_call(:retry_run_service, _from, state) when is_nil(state.current_pid) do
-    trigger_run_service(state.sname)
-    {:reply, :ok, state}
+  # Only for an instance that waits on a language with no adapter, which nothing else tries
+  # again, and only once the YAML names one that has. The monitor takes that language: it
+  # was started with the old one, and would start the application with it. One that waits
+  # for its release or its secrets has a timer of its own, and a second run_service next
+  # to it could start the application twice. See Deployer.Monitor.retry_run_service/1
+  def handle_call(:retry_run_service, _from, %Monitor{current_pid: nil} = state) do
+    with false <- Language.supported?(state.language),
+         %{language: language} <- Catalog.node_info(state.sname),
+         true <- Language.supported?(language) do
+      trigger_run_service(state.sname)
+      {:reply, :ok, %{state | language: language}}
+    else
+      _nothing_to_retry -> {:reply, :ok, state}
+    end
   end
 
   def handle_call(:retry_run_service, _from, state) do

@@ -53,32 +53,28 @@ defmodule DeployexWeb.Instances do
   end
 
   @doc """
-  Whether the shell of an app or an instance is IEx. It is the Erlang shell otherwise, and
-  DeployEx itself has IEx.
+  The name of the shell that opens on a language: "IEx", "Erlang shell", or "No shell" when
+  the language has none. DeployEx itself always has IEx.
   """
-  @spec iex?(String.t()) :: boolean()
-  def iex?("deployex"), do: true
-  def iex?(name_or_sname), do: iex_language?(language(name_or_sname))
+  @spec shell_name(String.t() | nil) :: String.t()
+  def shell_name("deployex"), do: "IEx"
 
-  @doc """
-  Whether the shell of a language is IEx.
-  """
-  @spec iex_language?(String.t() | nil) :: boolean()
-  def iex_language?("deployex"), do: true
-  def iex_language?(language), do: Language.adapter_for(language).shell_kind() == :iex
-
-  @doc """
-  The label of the shell that opens on a language: "IEx shell", "Erlang shell", or "No shell"
-  when the language has none. DeployEx itself always has IEx.
-  """
-  @spec shell_label(String.t() | nil) :: String.t()
-  def shell_label("deployex"), do: "IEx shell"
-
-  def shell_label(language) do
+  def shell_name(language) do
     case Language.adapter_for(language).shell_kind() do
-      :iex -> "IEx shell"
+      :iex -> "IEx"
       :erlang_shell -> "Erlang shell"
       nil -> "No shell"
+    end
+  end
+
+  @doc """
+  The label of the button that opens that shell: "IEx shell", "Erlang shell" or "No shell".
+  """
+  @spec shell_label(String.t() | nil) :: String.t()
+  def shell_label(language) do
+    case shell_name(language) do
+      "IEx" -> "IEx shell"
+      name -> name
     end
   end
 

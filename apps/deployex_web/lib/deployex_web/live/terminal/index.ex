@@ -541,7 +541,7 @@ defmodule DeployexWeb.TerminalLive do
       target: sname,
       title: sname,
       app: Instances.app(sname) || sname,
-      kind: Instances.shell_label(language),
+      kind: Instances.shell_name(language),
       language: language
     }
   end

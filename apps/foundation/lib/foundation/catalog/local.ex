@@ -317,14 +317,17 @@ defmodule Foundation.Catalog.Local do
   def bin_path(sname, bin_service) do
     %{name: name, language: language} = node_info(sname)
 
-    release_path =
-      case bin_service do
-        :new -> new_path(sname)
-        :current -> current_path(sname)
-        _unknown -> nil
-      end
+    case bin_service do
+      :new ->
+        Foundation.Language.adapter_for(language).executable_path(new_path(sname), name)
 
-    Foundation.Language.adapter_for(language).executable_path(release_path, name)
+      :current ->
+        Foundation.Language.adapter_for(language).executable_path(current_path(sname), name)
+
+      # Nothing, as before the adapters, and not a path built on no release
+      _unknown ->
+        nil
+    end
   end
 
   @impl true

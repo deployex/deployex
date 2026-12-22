@@ -63,17 +63,13 @@ defmodule DeployexWeb.InstancesTest do
     assert Instances.distribution(:b@host, nil) == nil
   end
 
-  test "iex?/1 and iex_language?/1 say which shell an app has" do
-    assert DeployexWeb.Instances.iex?("deployex")
-    assert DeployexWeb.Instances.iex?("myelixir")
-    refute DeployexWeb.Instances.iex?("myerlang")
-    refute DeployexWeb.Instances.iex?("mygleam")
-
-    assert DeployexWeb.Instances.iex_language?("deployex")
-    assert DeployexWeb.Instances.iex_language?("elixir")
-    refute DeployexWeb.Instances.iex_language?("erlang")
-    refute DeployexWeb.Instances.iex_language?("python")
-    refute DeployexWeb.Instances.iex_language?(nil)
+  test "shell_name/1 is what the menus show, as before, and that a language has no shell" do
+    assert Instances.shell_name("deployex") == "IEx"
+    assert Instances.shell_name("elixir") == "IEx"
+    assert Instances.shell_name("erlang") == "Erlang shell"
+    assert Instances.shell_name("gleam") == "Erlang shell"
+    assert Instances.shell_name("python") == "No shell"
+    assert Instances.shell_name(nil) == "No shell"
   end
 
   test "shell_label/1 names the shell of a language, or that it has none" do
