@@ -233,7 +233,7 @@ Expected JSON format for `current.json`:
 }
 ```
 
-`pre_commands` run in order before the application starts, for database migrations for instance. See [Pre-commands](#pre-commands-elixir-only) for the two forms a pre-command takes and what happens when one fails.
+`pre_commands` run in order before the application starts, for database migrations for instance. See [Pre-commands](#pre-commands) for the two forms a pre-command takes and what happens when one fails.
 
 ##### Signed releases
 
@@ -310,22 +310,26 @@ For more information, please check [YAML Management](guides/docs/yaml/README.md)
 
 For more information, please check [Hot-Upgrades](guides/docs/hot-upgrades/README.md) details.
 
-### Pre-commands (Elixir only)
+### Pre-commands
 
-Pre-commands are what has to run before a version starts, database migrations for instance. They are listed in `pre_commands` of [`current.json`](#version-file-currentjson) and run in that order. Erlang and Gleam applications do not support them yet.
+Pre-commands are what has to run before a version starts, database migrations for instance. They are listed in `pre_commands` of [`current.json`](#version-file-currentjson) and run in that order.
 
 A pre-command takes one of two forms:
 
-| Form | Example | How DeployEx runs it |
-|---|---|---|
-| An `eval` expression | `"eval MyApp.Release.migrate"` | `bin/<app> eval MyApp.Release.migrate` |
-| A script of the release | `"./migrate.sh"` | As written, from the root of the release |
+| Form | Example | Language | How DeployEx runs it |
+|---|---|---|---|
+| An `eval` expression | `"eval MyApp.Release.migrate"` | Elixir only | `bin/<app> eval MyApp.Release.migrate` |
+| A script | `"./migrate.sh"` | Any | As written, from the root of the release |
 
 Both get the environment the application starts with: its `env` and ports from the YAML and its secrets, with none of DeployEx's own variables.
 
 For a container, a pre-command runs inside the DeployEx container, not a separate one, since that is where the application itself runs, see [DeployEx in a container](guides/docs/docker/README.md). The image ships `postgresql-client`, so an Ecto application whose structure.sql migrations shell out to `psql` needs nothing extra. A pre-command that needs some other client has to derive its own image from `deployex`'s and install it there.
 
+For a `language` DeployEx does not recognize, pre-commands only run on a hot upgrade. A full deployment never reaches them: DeployEx has no executable path to start that language's release with, and it bails out before pre-commands for the same reason it cannot boot the application itself.
+
 #### An `eval` expression
+
+Elixir only - Erlang and Gleam releases have no `eval`-style entry point to run it through.
 
 ```json
 {
@@ -340,9 +344,9 @@ For a container, a pre-command runs inside the DeployEx container, not a separat
 
 #### A script
 
-Anything that does not start with `eval` is run as a shell line. Use it when a migration is more than one expression, or when the release already ships a script for it.
+Anything that is not an Elixir `eval` expression is run as a shell line, for every language. Use it when a migration is more than one expression, when the release already ships a script for it, or when the application is Erlang, Gleam, or a language DeployEx does not otherwise run.
 
-Put the script in `rel/overlays`, which `mix release` copies to the root of the release, and make it executable:
+For Elixir, put the script in `rel/overlays`, which `mix release` copies to the root of the release, and make it executable:
 
 ```sh
 #!/bin/sh
@@ -361,7 +365,7 @@ bin/my_app eval MyApp.Release.migrate
 }
 ```
 
-The script runs from the root of the release, where `bin/` and `releases/` are, so its relative paths start there. The `bin/migrate` that `mix phx.gen.release` writes works the same way, as `"bin/migrate"`.
+The script runs from the root of the release, where `bin/` and `releases/` are - for Gleam, that is the directory above `erlang-shipment`, not `erlang-shipment` itself, so its relative paths start there too. The `bin/migrate` that `mix phx.gen.release` writes works the same way, as `"bin/migrate"`. For Erlang, a relx overlay already copies files to that same root; for Gleam, copy the script next to `erlang-shipment` as a separate build step, since `gleam export erlang-shipment` writes only that directory. Either way, the script must land at the path `pre_commands` names, relative to the release root.
 
 #### When a pre-command fails
 

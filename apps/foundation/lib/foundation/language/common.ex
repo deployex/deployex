@@ -65,9 +65,10 @@ defmodule Foundation.Language.Common do
   end
 
   @doc """
-  The no-op `start_command/3` fallback for a command a language's release does not run,
-  such as a pre-command for erlang or gleam, which only run "start" themselves - and for
-  `Foundation.Language.Unsupported`, every command.
+  The no-op `start_command/3` fallback for a boot command no adapter knows how to run - only
+  `"start"` on `Foundation.Language.Unsupported`, since DeployEx has no idea how to boot a
+  release in a language it does not recognize. A pre-command runs as a plain OS-level script
+  instead, even for `Unsupported`, since that needs no language-specific knowledge.
   """
   def command_not_supported(%{sname: sname, language: language}, command) do
     msg = "Running not supported for language: #{language}, sname: #{sname}, command: #{command}"

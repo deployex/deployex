@@ -132,15 +132,52 @@ defmodule Foundation.Language.AdaptersTest do
              |> Enum.slice(3, 3) == ["", "", path_export()]
     end
 
-    for {language, adapter} <- [{"erlang", Language.Erlang}, {"gleam", Language.Gleam}] do
-      test "#{language}: a command that is not start is not run" do
+    for {language, adapter} <- [
+          {"erlang", Language.Erlang},
+          {"gleam", Language.Gleam},
+          {"go", Language.Unsupported}
+        ] do
+      test "#{language}: a command that is not start runs as a plain script, with the same environment" do
         state = state(unquote(language), "my#{unquote(language)}-abc123")
 
-        assert capture_log(fn ->
-                 assert unquote(adapter).start_command(state, "/opt/app/bin/app", "eval x") =~
-                          ~r/^echo "Running not supported for language: #{unquote(language)}, /
-               end) =~ "command: eval x"
+        script = unquote(adapter).start_command(state, "/opt/app/bin/app", "./migrate.sh")
+
+        refute script =~ "not supported"
+        assert String.ends_with?(script, "\n./migrate.sh\n")
+        refute script =~ "/opt/app/bin/app"
+        assert script =~ @unset_deployex
+        assert script =~ "export GREETING='hello world' FLAG "
       end
+    end
+
+    for {language, adapter} <- [{"erlang", Language.Erlang}, {"gleam", Language.Gleam}] do
+      test "#{language}: a pre-command script also gets the node name and cookie, like \"start\" does" do
+        sname = "my#{unquote(language)}-abc123"
+        state = state(unquote(language), sname)
+
+        script = unquote(adapter).start_command(state, "/opt/app/bin/app", "./migrate.sh")
+
+        assert script =~ Common.release_node_env(sname)
+        assert script =~ cookie_export()
+      end
+    end
+
+    test "unsupported: a pre-command script gets no node name or cookie - DeployEx has no release to connect to" do
+      state = state("go", "mygo-abc123")
+
+      script = Language.Unsupported.start_command(state, "/opt/app/bin/app", "./migrate.sh")
+
+      refute script =~ "RELEASE_NODE"
+      refute script =~ "RELEASE_COOKIE"
+    end
+
+    test "unsupported: \"start\" is still not run" do
+      state = state("go", "mygo-abc123")
+
+      assert capture_log(fn ->
+               assert Language.Unsupported.start_command(state, "/opt/app/bin/app", "start") =~
+                        ~r/^echo "Running not supported for language: go, /
+             end) =~ "command: start"
     end
   end
 
