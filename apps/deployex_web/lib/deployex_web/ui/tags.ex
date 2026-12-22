@@ -81,7 +81,7 @@ defmodule DeployexWeb.UI.Tags do
   @known_langs ~w(elixir erlang gleam linux macos deployex)
 
   # Any language DeployEx doesn't have an icon for falls back to a generic one, same as
-  # Deployer.Language.Unsupported does for running it - an icon-less language still shows a tag.
+  # Foundation.Language.Unsupported does for running it - an icon-less language still shows a tag.
   defp lang_class(name) when name in @known_langs, do: "dx-lang-#{name}"
   defp lang_class(_name), do: "dx-lang-unknown"
 

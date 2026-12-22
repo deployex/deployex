@@ -7,6 +7,7 @@ defmodule DeployexWeb.Shell.Commands do
   alias DeployexWeb.Shell.Session
   alias Foundation.Catalog
   alias Foundation.Common
+  alias Foundation.Language
   alias Host.Commander
 
   @rows 24
@@ -16,7 +17,8 @@ defmodule DeployexWeb.Shell.Commands do
   Returns the command, its erlexec options and what the session shows for the target.
   """
   @spec build(target :: String.t(), id :: String.t()) ::
-          {:ok, map()} | {:error, :binary_not_found | :unknown_target}
+          {:ok, map()}
+          | {:error, :binary_not_found | :shell_not_supported | :unknown_target}
   def build(target, id) do
     if target == Shell.host(), do: host_shell(id), else: remote_shell(target)
   end
@@ -52,6 +54,7 @@ defmodule DeployexWeb.Shell.Commands do
 
   defp remote_shell(sname) do
     with %{hostname: hostname, language: language} <- Catalog.node_info(sname),
+         {:ok, kind} <- shell_kind(sname, language),
          bin_path = Catalog.bin_path(sname, :current),
          true <- File.exists?(bin_path) || {:error, :binary_not_found} do
       path = Common.remove_deployex_from_path()
@@ -69,13 +72,24 @@ defmodule DeployexWeb.Shell.Commands do
        %{
          commands: commands,
          options: options(),
-         kind: if(language == "elixir" or sname == "deployex", do: :iex, else: :erlang_shell),
+         kind: kind,
          language: if(sname == "deployex", do: "elixir", else: language),
          command: command
        }}
     else
       {:error, reason} -> {:error, reason}
       _ -> {:error, :unknown_target}
+    end
+  end
+
+  # DeployEx is an Elixir release, whatever the catalog says of its language. A language
+  # with no shell, which has no release binary to look for either, is refused here
+  defp shell_kind("deployex", _language), do: {:ok, :iex}
+
+  defp shell_kind(_sname, language) do
+    case Language.adapter_for(language).shell_kind() do
+      nil -> {:error, :shell_not_supported}
+      kind -> {:ok, kind}
     end
   end
 

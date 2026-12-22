@@ -1,13 +1,16 @@
-defmodule Deployer.Language.Unsupported do
+defmodule Foundation.Language.Unsupported do
   @moduledoc """
-  `Deployer.Language.Adapter` for any `language` string that isn't `"elixir"`, `"erlang"` or
+  `Foundation.Language.Adapter` for any `language` string that isn't `"elixir"`, `"erlang"` or
   `"gleam"`. Config still loads for it, and it still starts as a monitored OS process, but
   running the release itself is not supported - `start_command/3` logs a warning and echoes
   a no-op instead of execing anything, and it never hot-upgrades.
   """
-  @behaviour Deployer.Language.Adapter
+  @behaviour Foundation.Language.Adapter
 
-  alias Deployer.Language.Common
+  alias Foundation.Language.Common
+
+  @impl true
+  def executable_path(_release_path, _name), do: nil
 
   @impl true
   def start_command(state, _executable_path, command),
@@ -15,6 +18,16 @@ defmodule Deployer.Language.Unsupported do
 
   @impl true
   def ready_from_boot_status?(status), do: status == {:started, :started}
+
+  # Nothing was started but an echo, so nothing can be left
+  @impl true
+  def leftover_process_pattern(_name, _sname), do: nil
+
+  @impl true
+  def shell_kind, do: nil
+
+  @impl true
+  def readiness_function_supported?, do: false
 
   @impl true
   def hot_upgrade_supported?, do: false

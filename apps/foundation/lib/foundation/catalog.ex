@@ -221,7 +221,9 @@ defmodule Foundation.Catalog do
   def prune_crash_dumps(name, keep), do: default().prune_crash_dumps(name, keep)
 
   @doc """
-  Retrieve the bin path for the respective sname
+  Retrieve the bin path for the respective sname: what the language of the application
+  runs in its release, see `Foundation.Language.Adapter`. It is `nil` for an application
+  of a language DeployEx has no adapter for.
 
   ## Examples
 
@@ -252,7 +254,7 @@ defmodule Foundation.Catalog do
     ...> assert Catalog.bin_path("myerlang-3", :new) == "/tmp/var/lib/deployex/service/myerlang/myerlang-3/new/bin/myerlang"
   """
   @impl true
-  @spec bin_path(String.t(), Foundation.Catalog.Adapter.bin_service()) :: String.t()
+  @spec bin_path(String.t(), Foundation.Catalog.Adapter.bin_service()) :: String.t() | nil
 
   def bin_path(sname, bin_service),
     do: default().bin_path(sname, bin_service)

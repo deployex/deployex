@@ -176,7 +176,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
       urls: List.wrap(child.urls),
       deploy: child.last_deployment,
       up: up_text(child.uptime),
-      shell: if(language == "elixir", do: "IEx shell", else: "Erlang shell"),
+      shell: DeployexWeb.Instances.shell_label(language),
       limits: limits,
       warnings: warnings,
       last_crash_at: child.last_crash_at,

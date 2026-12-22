@@ -6,6 +6,7 @@ defmodule DeployexWeb.Instances do
 
   alias Foundation.Catalog
   alias Foundation.Common
+  alias Foundation.Language
   alias Foundation.Rpc
 
   @rpc_timeout 1_000
@@ -39,14 +40,41 @@ defmodule DeployexWeb.Instances do
 
   def language(name_or_sname) do
     case Catalog.node_info(name_or_sname) do
-      %{language: language} when language in ["elixir", "erlang", "gleam"] ->
-        language
+      %{language: language} when is_binary(language) -> language
+      _ -> configured_language(name_or_sname)
+    end
+  end
 
-      _ ->
-        case Enum.find(Catalog.applications(), &(&1.name == name_or_sname)) do
-          %{language: language} -> language
-          _ -> "elixir"
-        end
+  defp configured_language(name) do
+    case Enum.find(Catalog.applications(), &(&1.name == name)) do
+      %{language: language} -> language
+      _ -> "elixir"
+    end
+  end
+
+  @doc """
+  The name of the shell that opens on a language: "IEx", "Erlang shell", or "No shell" when
+  the language has none. DeployEx itself always has IEx.
+  """
+  @spec shell_name(String.t() | nil) :: String.t()
+  def shell_name("deployex"), do: "IEx"
+
+  def shell_name(language) do
+    case Language.adapter_for(language).shell_kind() do
+      :iex -> "IEx"
+      :erlang_shell -> "Erlang shell"
+      nil -> "No shell"
+    end
+  end
+
+  @doc """
+  The label of the button that opens that shell: "IEx shell", "Erlang shell" or "No shell".
+  """
+  @spec shell_label(String.t() | nil) :: String.t()
+  def shell_label(language) do
+    case shell_name(language) do
+      "IEx" -> "IEx shell"
+      name -> name
     end
   end
 

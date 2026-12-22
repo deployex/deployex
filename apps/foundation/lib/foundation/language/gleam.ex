@@ -1,13 +1,17 @@
-defmodule Deployer.Language.Gleam do
+defmodule Foundation.Language.Gleam do
   @moduledoc """
-  `Deployer.Language.Adapter` for Gleam releases. Gleam has no hot-upgrade support today -
+  `Foundation.Language.Adapter` for Gleam releases. Gleam has no hot-upgrade support today -
   `hot_upgrade_supported?/0` is `false`, so every deploy goes through `:full_deployment`.
   """
-  @behaviour Deployer.Language.Adapter
+  @behaviour Foundation.Language.Adapter
 
-  alias Deployer.Language.Common
   alias Foundation.Catalog
   alias Foundation.Common, as: FoundationCommon
+  alias Foundation.Language.Common
+
+  # Not one file: the directory `gleam export erlang-shipment` writes, which erl is run on
+  @impl true
+  def executable_path(release_path, _name), do: "#{release_path}/erlang-shipment"
 
   @impl true
   def start_command(%{sname: sname} = state, executable_path, "start") do
@@ -35,6 +39,17 @@ defmodule Deployer.Language.Gleam do
 
   @impl true
   def ready_from_boot_status?(status), do: status in [{:started, :started}, {:starting, :started}]
+
+  # The same as for a release with its own ERTS, as it was before the adapters. A shipment
+  # has none and runs the erl of the host, so this matches nothing for it
+  @impl true
+  def leftover_process_pattern(name, sname), do: Common.release_vm_pattern(name, sname)
+
+  @impl true
+  def shell_kind, do: :erlang_shell
+
+  @impl true
+  def readiness_function_supported?, do: false
 
   @impl true
   def hot_upgrade_supported?, do: false

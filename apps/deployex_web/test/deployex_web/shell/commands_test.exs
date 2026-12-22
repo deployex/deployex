@@ -71,4 +71,31 @@ defmodule DeployexWeb.Shell.CommandsTest do
     assert commands =~ "tmux new-session -s DeployEx-abc -d"
     assert Commands.cleanup(%DeployexWeb.Shell.Session{kind: :iex}) == :ok
   end
+
+  # An application of a language DeployEx has no adapter for, next to the configured ones
+  defp with_unsupported_application(name) do
+    applications = Application.fetch_env!(:foundation, :applications)
+
+    on_exit(fn ->
+      Application.put_env(:foundation, :applications, applications)
+      Foundation.Catalog.refresh_applications_cache()
+    end)
+
+    Application.put_env(:foundation, :applications, [
+      %{hd(applications) | name: name, language: "python"} | applications
+    ])
+
+    Foundation.Catalog.refresh_applications_cache()
+
+    Foundation.Catalog.create_sname(name)
+  end
+
+  test "an instance of a language with no shell is refused, before its release is looked for" do
+    sname = with_unsupported_application("mypython")
+
+    assert Commands.build(sname, "id") == {:error, :shell_not_supported}
+
+    assert DeployexWeb.Shell.open_error(sname, :shell_not_supported) ==
+             "Could not open a shell on #{sname}: its language has none."
+  end
 end

@@ -199,6 +199,170 @@ defmodule Deployer.MonitorTest do
                "Version: 1.0.0 set but no /tmp/var/lib/deployex/service/#{name}/#{sname}/current/bin/#{name}"
     end
 
+    test "Running application - a language with no adapter starts nothing and kills nothing",
+         %{elixir_name: name, elixir_sname: sname, ports: ports} do
+      # The language of an application is read from the catalog: one that is configured
+      # is given a language DeployEx has no adapter for
+      applications = Application.fetch_env!(:foundation, :applications)
+
+      on_exit(fn ->
+        Application.put_env(:foundation, :applications, applications)
+        Catalog.refresh_applications_cache()
+      end)
+
+      Application.put_env(
+        :foundation,
+        :applications,
+        Enum.map(applications, fn
+          %{name: ^name} = application -> %{application | language: "python"}
+          application -> application
+        end)
+      )
+
+      Catalog.refresh_applications_cache()
+      test_pid_process = self()
+
+      Deployer.StatusMock
+      |> stub(:current_version_map, fn ^sname ->
+        send(test_pid_process, :version_read)
+        %Catalog.Version{version: "1.0.0", name: name, sname: sname}
+      end)
+
+      # Nothing is started, and when it stops there is no leftover process to look for
+      Host.CommanderMock
+      |> expect(:run_link, 0, fn _command, _options -> {:ok, test_pid_process, 1} end)
+      |> expect(:run, 0, fn _command, _options -> {:ok, test_pid_process} end)
+      |> stub(:stop, fn _pid -> :ok end)
+
+      assert capture_log(fn ->
+               assert {:ok, pid} =
+                        MonitorApp.start_service(%Service{
+                          name: name,
+                          sname: sname,
+                          language: "python",
+                          ports: ports,
+                          retry_delay_pre_commands: 10
+                        })
+
+               assert_receive :version_read, 1_000
+               # The monitor answers, so it did not crash on the missing executable
+               assert %{status: _status} = :sys.get_state(pid)
+               assert Process.alive?(pid)
+
+               assert :ok = MonitorApp.stop_service(name, sname)
+             end) =~
+               "Version: 1.0.0 set but the language of sname: #{sname} has no release DeployEx can run"
+    end
+
+    test "retry_run_service/1 starts a stuck instance with the language the YAML has now",
+         %{elixir_name: name, elixir_sname: sname, ports: ports} do
+      applications = Application.fetch_env!(:foundation, :applications)
+
+      on_exit(fn ->
+        Application.put_env(:foundation, :applications, applications)
+        Catalog.refresh_applications_cache()
+      end)
+
+      Application.put_env(
+        :foundation,
+        :applications,
+        Enum.map(applications, fn
+          %{name: ^name} = application -> %{application | language: "python"}
+          application -> application
+        end)
+      )
+
+      Catalog.refresh_applications_cache()
+      FixtureFiles.create_bin_files(sname)
+      test_pid_process = self()
+
+      Deployer.StatusMock
+      |> stub(:current_version_map, fn ^sname ->
+        send(test_pid_process, :version_read)
+        %Catalog.Version{version: "1.0.0", name: name, sname: sname}
+      end)
+
+      Host.CommanderMock
+      |> stub(:run_link, fn command, _options ->
+        send(test_pid_process, {:started, command})
+        {:ok, test_pid_process, 123_456}
+      end)
+      |> stub(:run, fn _command, _options -> {:ok, test_pid_process} end)
+      |> stub(:stop, fn _pid -> :ok end)
+
+      capture_log(fn ->
+        assert {:ok, _pid} =
+                 MonitorApp.start_service(%Service{
+                   name: name,
+                   sname: sname,
+                   language: "python",
+                   ports: ports,
+                   readiness: %Readiness{type: :timeout, min_ready_ms: 10}
+                 })
+
+        assert_receive :version_read, 1_000
+        refute_receive {:started, _command}, 100
+
+        # While the YAML still has that language there is nothing to try
+        assert :ok = MonitorApp.retry_run_service(sname)
+        refute_receive :version_read, 200
+
+        # The YAML is corrected, as the config watcher would apply it
+        Application.put_env(:foundation, :applications, applications)
+        Catalog.refresh_applications_cache()
+
+        assert :ok = MonitorApp.retry_run_service(sname)
+
+        assert_receive {:started, command}, 1_000
+        refute command =~ "Running not supported"
+        assert command =~ "/bin/#{name} start"
+
+        # It runs now, so one more call starts nothing
+        assert_receive :version_read, 1_000
+        assert :ok = MonitorApp.retry_run_service(sname)
+        refute_receive :version_read, 200
+        refute_receive {:started, _command}, 100
+
+        assert :ok = MonitorApp.stop_service(name, sname)
+      end)
+    end
+
+    test "retry_run_service/1 leaves an instance that waits for its release to its own timer",
+         %{elixir_name: name, elixir_sname: sname, ports: ports} do
+      test_pid_process = self()
+
+      Deployer.StatusMock
+      |> stub(:current_version_map, fn ^sname ->
+        send(test_pid_process, :version_read)
+        %Catalog.Version{version: "1.0.0", name: name, sname: sname}
+      end)
+
+      Host.CommanderMock
+      |> expect(:run_link, 0, fn _command, _options -> {:ok, test_pid_process, 1} end)
+      |> stub(:run, fn _command, _options -> {:ok, test_pid_process} end)
+      |> stub(:stop, fn _pid -> :ok end)
+
+      capture_log(fn ->
+        # No release on disk: the monitor tries again every retry_delay_pre_commands
+        assert {:ok, _pid} =
+                 MonitorApp.start_service(%Service{
+                   name: name,
+                   sname: sname,
+                   language: "elixir",
+                   ports: ports,
+                   retry_delay_pre_commands: 5_000
+                 })
+
+        assert_receive :version_read, 1_000
+
+        # A second run_service next to that timer could start the application twice
+        assert :ok = MonitorApp.retry_run_service(sname)
+        refute_receive :version_read, 300
+
+        assert :ok = MonitorApp.stop_service(name, sname)
+      end)
+    end
+
     test "Running application - no executable path - gleam", %{
       gleam_name: name,
       gleam_sname: sname,

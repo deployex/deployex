@@ -28,6 +28,7 @@ defmodule Sentinel.Config.Watcher do
   alias Deployer.Engine.Supervisor, as: EngineSupervisor
   alias Deployer.Monitor
   alias Deployer.Monitor.Supervisor, as: MonitorSupervisor
+  alias Foundation.Catalog
   alias Foundation.Catalog.Local
   alias Foundation.Certificate
   alias Foundation.Notifications
@@ -641,6 +642,14 @@ defmodule Sentinel.Config.Watcher do
                 {field, _change} when field in [:shutdown_timeout_ms, :crash_dump] ->
                   :ok
 
+                # An instance stuck on a language with no adapter has no retry timer of its
+                # own (see Deployer.Monitor.Application.run_service/2), so the only way it
+                # starts without a new deploy is the YAML's language changing, here
+                {:language, %{old: _old, new: new}} ->
+                  Engine.Worker.updated_state_values(name, %{language: new})
+                  retry_stuck_instances(name)
+                  :ok
+
                 {field, %{old: _old, new: new}} ->
                   # NOTE: the application restat occurs based on the field change
                   Engine.Worker.updated_state_values(name, Map.put(%{}, field, new))
@@ -691,6 +700,15 @@ defmodule Sentinel.Config.Watcher do
           :ok
       end
     end)
+  end
+
+  # A no-op on an instance that is already running, see Deployer.Monitor.retry_run_service/1
+  defp retry_stuck_instances(name) do
+    for sname <- Monitor.list(), match?(%{name: ^name}, Catalog.node_info(sname)) do
+      Monitor.retry_run_service(sname)
+    end
+
+    :ok
   end
 
   defp build_config_updates(summary) do

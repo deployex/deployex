@@ -26,7 +26,12 @@ defmodule Sentinel.Config.WatcherApplyTest do
       {Upgradable, [], [from_app_env: fn -> @default_upgradable end]},
       {Engine, [], [init_worker: fn _application -> :ok end]},
       {EngineSupervisor, [], [stop_deployment: fn _name -> :ok end]},
-      {Monitor, [], [init_monitor_supervisor: fn _name -> :ok end]},
+      {Monitor, [],
+       [
+         init_monitor_supervisor: fn _name -> :ok end,
+         list: fn -> [] end,
+         retry_run_service: fn _sname -> :ok end
+       ]},
       {MonitorSupervisor, [], [stop: fn _name -> :ok end]},
       {Certificate, [], [start_certificate_manager: fn _name, _certificates -> :ok end]},
       {Certificate, [], [stop_certificate_manager: fn _name -> :ok end]},

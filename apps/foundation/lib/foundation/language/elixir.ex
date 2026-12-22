@@ -1,11 +1,14 @@
-defmodule Deployer.Language.Elixir do
+defmodule Foundation.Language.Elixir do
   @moduledoc """
-  `Deployer.Language.Adapter` for Elixir releases.
+  `Foundation.Language.Adapter` for Elixir releases.
   """
-  @behaviour Deployer.Language.Adapter
+  @behaviour Foundation.Language.Adapter
 
-  alias Deployer.Language.Common
   alias Foundation.Common, as: FoundationCommon
+  alias Foundation.Language.Common
+
+  @impl true
+  def executable_path(release_path, name), do: "#{release_path}/bin/#{name}"
 
   # "start" boots the release, and an "eval ..." pre-command runs through it too: both are
   # arguments of the release's own executable. Anything else is a script of the release,
@@ -41,6 +44,15 @@ defmodule Deployer.Language.Elixir do
 
   @impl true
   def ready_from_boot_status?(status), do: status == {:started, :started}
+
+  @impl true
+  def leftover_process_pattern(name, sname), do: Common.release_vm_pattern(name, sname)
+
+  @impl true
+  def shell_kind, do: :iex
+
+  @impl true
+  def readiness_function_supported?, do: true
 
   @impl true
   def hot_upgrade_supported?, do: true

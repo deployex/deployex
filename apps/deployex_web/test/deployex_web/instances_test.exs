@@ -62,4 +62,22 @@ defmodule DeployexWeb.InstancesTest do
     assert %{protocol: "TCP", hidden: false, groups: []} = Instances.distribution(:a@host, nil)
     assert Instances.distribution(:b@host, nil) == nil
   end
+
+  test "shell_name/1 is what the menus show, as before, and that a language has no shell" do
+    assert Instances.shell_name("deployex") == "IEx"
+    assert Instances.shell_name("elixir") == "IEx"
+    assert Instances.shell_name("erlang") == "Erlang shell"
+    assert Instances.shell_name("gleam") == "Erlang shell"
+    assert Instances.shell_name("python") == "No shell"
+    assert Instances.shell_name(nil) == "No shell"
+  end
+
+  test "shell_label/1 names the shell of a language, or that it has none" do
+    assert Instances.shell_label("deployex") == "IEx shell"
+    assert Instances.shell_label("elixir") == "IEx shell"
+    assert Instances.shell_label("erlang") == "Erlang shell"
+    assert Instances.shell_label("gleam") == "Erlang shell"
+    assert Instances.shell_label("python") == "No shell"
+    assert Instances.shell_label(nil) == "No shell"
+  end
 end

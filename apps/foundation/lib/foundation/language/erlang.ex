@@ -1,13 +1,16 @@
-defmodule Deployer.Language.Erlang do
+defmodule Foundation.Language.Erlang do
   @moduledoc """
-  `Deployer.Language.Adapter` for Erlang releases.
+  `Foundation.Language.Adapter` for Erlang releases.
   """
-  @behaviour Deployer.Language.Adapter
+  @behaviour Foundation.Language.Adapter
 
   require Logger
 
-  alias Deployer.Language.Common
   alias Foundation.Common, as: FoundationCommon
+  alias Foundation.Language.Common
+
+  @impl true
+  def executable_path(release_path, name), do: "#{release_path}/bin/#{name}"
 
   @impl true
   def start_command(%{sname: sname} = state, executable_path, "start") do
@@ -29,6 +32,15 @@ defmodule Deployer.Language.Erlang do
 
   @impl true
   def ready_from_boot_status?(status), do: status == {:started, :started}
+
+  @impl true
+  def leftover_process_pattern(name, sname), do: Common.release_vm_pattern(name, sname)
+
+  @impl true
+  def shell_kind, do: :erlang_shell
+
+  @impl true
+  def readiness_function_supported?, do: false
 
   @impl true
   def hot_upgrade_supported?, do: true

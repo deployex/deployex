@@ -111,6 +111,9 @@ defmodule DeployexWeb.Shell do
   def open_error(target, :binary_not_found),
     do: "Could not open a shell on #{target}: its release binary is not on this host."
 
+  def open_error(target, :shell_not_supported),
+    do: "Could not open a shell on #{target}: its language has none."
+
   def open_error(target, reason), do: "Could not open a shell on #{target}: #{inspect(reason)}"
 
   @doc false

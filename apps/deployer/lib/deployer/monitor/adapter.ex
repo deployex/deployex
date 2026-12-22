@@ -11,6 +11,7 @@ defmodule Deployer.Monitor.Adapter do
               {:ok, pid()} | {:error, {:already_started, pid()} | any()}
   @callback stop_service(String.t() | nil, String.t() | nil) :: :ok
   @callback restart(String.t(), keyword()) :: :ok | {:error, :application_is_not_running}
+  @callback retry_run_service(String.t()) :: :ok
   @callback state(String.t()) :: Monitor.t()
   @callback subscribe_new_deploy() :: :ok
   @callback list() :: list()

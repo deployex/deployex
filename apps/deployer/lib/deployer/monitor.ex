@@ -101,6 +101,18 @@ defmodule Deployer.Monitor do
   def restart(sname, options \\ []), do: default().restart(sname, options)
 
   @doc """
+  Starts an instance that waits on a language with no adapter, once the YAML names a
+  language that has one, and with that language. Nothing else tries such an instance
+  again (see `Deployer.Monitor.Application.run_service/2`), so this is how the change of
+  the YAML reaches it without a new deploy. It does nothing for any other instance: one
+  that runs, and one that waits for its release or its secrets, which is tried again on a
+  timer of its own.
+  """
+  @impl true
+  @spec retry_run_service(sname :: String.t()) :: :ok
+  def retry_run_service(sname), do: default().retry_run_service(sname)
+
+  @doc """
   Retrieve the expected current version for the application
   """
   @impl true

@@ -1186,12 +1186,13 @@ defmodule Foundation.Yaml do
   # The Module.function/0 string parses as an Elixir module path, which an Erlang or Gleam
   # node has no code for, so this is checked once at load instead of ghosting the version
   # after deploy_rollback_timeout_ms on every readiness probe
-  defp check_readiness_function(%Readiness{function: {_, _, _}}, language)
-       when language != "elixir",
-       do:
-         raise(
-           "readiness function not supported for language #{inspect(language)}, expected elixir"
-         )
+  defp check_readiness_function(%Readiness{function: {_, _, _}} = readiness, language) do
+    if Foundation.Language.adapter_for(language).readiness_function_supported?() do
+      readiness
+    else
+      raise "readiness function not supported for language #{inspect(language)}, expected elixir"
+    end
+  end
 
   defp check_readiness_function(readiness, _language), do: readiness
 

@@ -27,8 +27,8 @@ defmodule Deployer.Monitor.Probe do
   so it has its own entry point rather than sharing the clauses of `ready?/4`.
   """
 
-  alias Deployer.Language
   alias Deployer.Monitor.Probe.Http
+  alias Foundation.Language
   alias Foundation.Rpc
   alias Foundation.Yaml.Liveness
   alias Foundation.Yaml.Ports

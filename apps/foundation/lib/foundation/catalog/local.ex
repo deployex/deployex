@@ -312,24 +312,20 @@ defmodule Foundation.Catalog.Local do
     Application.fetch_env!(:foundation, :install_path) <> "/bin/deployex"
   end
 
-  # credo:disable-for-lines:1
+  # Where the release is unpacked is the catalog's to say, what in it is run is the
+  # language's
   def bin_path(sname, bin_service) do
     %{name: name, language: language} = node_info(sname)
 
-    cond do
-      bin_service == :new and language in ["elixir", "erlang"] ->
-        "#{new_path(sname)}/bin/#{name}"
+    case bin_service do
+      :new ->
+        Foundation.Language.adapter_for(language).executable_path(new_path(sname), name)
 
-      bin_service == :new and language in ["gleam"] ->
-        "#{new_path(sname)}/erlang-shipment"
+      :current ->
+        Foundation.Language.adapter_for(language).executable_path(current_path(sname), name)
 
-      bin_service == :current and language in ["elixir", "erlang"] ->
-        "#{current_path(sname)}/bin/#{name}"
-
-      bin_service == :current and language in ["gleam"] ->
-        "#{current_path(sname)}/erlang-shipment"
-
-      true ->
+      # Nothing, as before the adapters, and not a path built on no release
+      _unknown ->
         nil
     end
   end
