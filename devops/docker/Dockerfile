@@ -37,7 +37,12 @@ RUN mkdir /release && tar -xzf "$(ls -t _build/prod/deployex-*.tar.gz | head -1)
 RUN mkdir /certs && cd /certs && MIX_ENV=dev elixir /src/devops/scripts/certificates/otp-28/tls-distribution-certs
 
 FROM ${RUNNER_IMAGE}
+# postgresql-client is here for the applications' pre-commands, not for DeployEx itself: an
+# Ecto app whose structure.sql migrations run through Ecto's Postgres structure dump/load
+# shells out to psql, and pre-commands run inside this same container, see "Pre-commands" in
+# README.md.
 RUN apt-get update -y && apt-get install -y libstdc++6 openssl libncurses6 libcap2 locales ca-certificates logrotate \
+    postgresql-client \
     && rm -rf /var/lib/apt/lists/* && sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen
 ENV LANG=en_US.UTF-8 LANGUAGE=en_US:en LC_ALL=en_US.UTF-8
 # The applications are run as this user, never as root
