@@ -58,12 +58,24 @@ defmodule Deployer.Language.AdaptersTest do
       assert String.ends_with?(command, "/opt/app/bin/app eval MyApp.Release.migrate\n")
     end
 
-    test "elixir: a pre-command that is not eval runs as its own plain shell line" do
-      assert Language.Elixir.start_command(
-               state("elixir", "myelixir-abc123"),
-               "/opt/app/bin/app",
-               "./migrate.sh"
-             ) == Enum.join([@limit, "./migrate.sh", ""], "\n")
+    test "elixir: a pre-command that is not eval is run as written, with the same environment" do
+      sname = "myelixir-abc123"
+      state = state("elixir", sname)
+
+      script = Language.Elixir.start_command(state, "/opt/app/bin/app", "./migrate.sh")
+      eval = Language.Elixir.start_command(state, "/opt/app/bin/app", "eval MyApp.migrate")
+
+      # Not prefixed with the executable of the release
+      assert String.ends_with?(script, "\n./migrate.sh\n")
+      refute script =~ "/opt/app/bin/app"
+
+      # What comes before it is what an eval pre-command gets: the env of the application
+      # and its ports, with DeployEx's own variables unset
+      assert String.replace_suffix(script, "./migrate.sh\n", "") ==
+               String.replace_suffix(eval, "/opt/app/bin/app eval MyApp.migrate\n", "")
+
+      assert script =~ @unset_deployex
+      assert script =~ "export GREETING='hello world' FLAG "
     end
 
     test "erlang: the release is run in the foreground, with what relx reads from the env" do

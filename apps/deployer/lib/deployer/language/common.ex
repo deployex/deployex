@@ -69,18 +69,6 @@ defmodule Deployer.Language.Common do
     "echo \"#{msg}\""
   end
 
-  @doc """
-  The shell script for a pre-command that isn't `"start"` or an `eval ...` expression: just
-  the command string, run as its own plain shell line behind the open-files `ulimit` guard,
-  with no release path prepended. See `Deployer.Language.Elixir.start_command/3`.
-  """
-  def exec_pre_command(command) do
-    """
-    #{limit_open_files()}
-    #{command}
-    """
-  end
-
   # The Erlang VM sizes its table of ports from the limit of open files, unless it is
   # started with +Q. Where that limit is about a billion, in a Kubernetes pod on containerd
   # or under a systemd unit with LimitNOFILE=infinity on a recent kernel, the VM of an
