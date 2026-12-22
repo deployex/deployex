@@ -254,6 +254,64 @@ defmodule Deployer.MonitorTest do
                "Version: 1.0.0 set but the language of sname: #{sname} has no release DeployEx can run"
     end
 
+    test "retry_run_service/1 gives a stuck instance one more try, but is a no-op once running",
+         %{elixir_name: name, elixir_sname: sname, ports: ports} do
+      applications = Application.fetch_env!(:foundation, :applications)
+
+      on_exit(fn ->
+        Application.put_env(:foundation, :applications, applications)
+        Catalog.refresh_applications_cache()
+      end)
+
+      Application.put_env(
+        :foundation,
+        :applications,
+        Enum.map(applications, fn
+          %{name: ^name} = application -> %{application | language: "python"}
+          application -> application
+        end)
+      )
+
+      Catalog.refresh_applications_cache()
+      test_pid_process = self()
+
+      Deployer.StatusMock
+      |> stub(:current_version_map, fn ^sname ->
+        send(test_pid_process, :version_read)
+        %Catalog.Version{version: "1.0.0", name: name, sname: sname}
+      end)
+
+      Host.CommanderMock
+      |> expect(:run_link, 0, fn _command, _options -> {:ok, test_pid_process, 1} end)
+      |> stub(:stop, fn _pid -> :ok end)
+
+      assert capture_log(fn ->
+               assert {:ok, pid} =
+                        MonitorApp.start_service(%Service{
+                          name: name,
+                          sname: sname,
+                          language: "python",
+                          ports: ports,
+                          retry_delay_pre_commands: 10
+                        })
+
+               assert_receive :version_read, 1_000
+
+               # Stuck on the unsupported language, so one more try reads the version again
+               assert :ok = MonitorApp.retry_run_service(sname)
+               assert_receive :version_read, 1_000
+
+               # Once running, retrying again is a no-op: nothing reads the version a third time
+               :sys.replace_state(pid, &%{&1 | current_pid: test_pid_process})
+               assert :ok = MonitorApp.retry_run_service(sname)
+               refute_receive :version_read, 200
+
+               :sys.replace_state(pid, &%{&1 | current_pid: nil})
+               assert :ok = MonitorApp.stop_service(name, sname)
+             end) =~
+               "Version: 1.0.0 set but the language of sname: #{sname} has no release DeployEx can run"
+    end
+
     test "Running application - no executable path - gleam", %{
       gleam_name: name,
       gleam_sname: sname,

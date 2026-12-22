@@ -75,4 +75,13 @@ defmodule DeployexWeb.InstancesTest do
     refute DeployexWeb.Instances.iex_language?("python")
     refute DeployexWeb.Instances.iex_language?(nil)
   end
+
+  test "shell_label/1 names the shell of a language, or that it has none" do
+    assert Instances.shell_label("deployex") == "IEx shell"
+    assert Instances.shell_label("elixir") == "IEx shell"
+    assert Instances.shell_label("erlang") == "Erlang shell"
+    assert Instances.shell_label("gleam") == "Erlang shell"
+    assert Instances.shell_label("python") == "No shell"
+    assert Instances.shell_label(nil) == "No shell"
+  end
 end

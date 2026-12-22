@@ -701,8 +701,7 @@ defmodule DeployexWeb.DockLive do
 
   defp option_label("logs", _app), do: "Logs"
 
-  defp option_label("shell", app),
-    do: if(Instances.iex?(app), do: "IEx", else: "Erlang shell")
+  defp option_label("shell", app), do: Instances.shell_label(Instances.language(app))
 
   # The running instances of an app, by name
   defp instances(app), do: Instances.of_app(app)

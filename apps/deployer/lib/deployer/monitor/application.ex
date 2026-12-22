@@ -102,6 +102,17 @@ defmodule Deployer.Monitor.Application do
     {:reply, {:error, :application_is_not_running}, state}
   end
 
+  # A no-op while the instance is already running - only one that never started gets a
+  # fresh run_service, see Deployer.Monitor.retry_run_service/1
+  def handle_call(:retry_run_service, _from, state) when is_nil(state.current_pid) do
+    trigger_run_service(state.sname)
+    {:reply, :ok, state}
+  end
+
+  def handle_call(:retry_run_service, _from, state) do
+    {:reply, :ok, state}
+  end
+
   def handle_call(:refresh_secrets, _from, state) do
     {:reply, refresh_secrets_on_node(state), state}
   end
@@ -443,6 +454,15 @@ defmodule Deployer.Monitor.Application do
     sname
     |> String.to_existing_atom()
     |> Common.call_gen_server({:restart, restart})
+  end
+
+  @impl true
+  def retry_run_service(sname) do
+    sname
+    |> String.to_existing_atom()
+    |> Common.call_gen_server(:retry_run_service)
+
+    :ok
   end
 
   @doc """

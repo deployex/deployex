@@ -40,11 +40,8 @@ defmodule DeployexWeb.Instances do
 
   def language(name_or_sname) do
     case Catalog.node_info(name_or_sname) do
-      %{language: language} when is_binary(language) ->
-        if Language.supported?(language), do: language, else: configured_language(name_or_sname)
-
-      _ ->
-        configured_language(name_or_sname)
+      %{language: language} when is_binary(language) -> language
+      _ -> configured_language(name_or_sname)
     end
   end
 
@@ -69,6 +66,21 @@ defmodule DeployexWeb.Instances do
   @spec iex_language?(String.t() | nil) :: boolean()
   def iex_language?("deployex"), do: true
   def iex_language?(language), do: Language.adapter_for(language).shell_kind() == :iex
+
+  @doc """
+  The label of the shell that opens on a language: "IEx shell", "Erlang shell", or "No shell"
+  when the language has none. DeployEx itself always has IEx.
+  """
+  @spec shell_label(String.t() | nil) :: String.t()
+  def shell_label("deployex"), do: "IEx shell"
+
+  def shell_label(language) do
+    case Language.adapter_for(language).shell_kind() do
+      :iex -> "IEx shell"
+      :erlang_shell -> "Erlang shell"
+      nil -> "No shell"
+    end
+  end
 
   @doc """
   Returns how a node takes part in the OTP distribution: its protocol, whether it runs hidden, and the

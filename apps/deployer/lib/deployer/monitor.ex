@@ -101,6 +101,16 @@ defmodule Deployer.Monitor do
   def restart(sname, options \\ []), do: default().restart(sname, options)
 
   @doc """
+  Gives an instance that never started one more try at `run_service`, a no-op while it is
+  already running. For an instance stuck on a language with no adapter (see
+  `Deployer.Monitor.Application.run_service/2`), the YAML's language changing is the only
+  thing that can fix it, and this is how that change reaches it without a new deploy.
+  """
+  @impl true
+  @spec retry_run_service(sname :: String.t()) :: :ok
+  def retry_run_service(sname), do: default().retry_run_service(sname)
+
+  @doc """
   Retrieve the expected current version for the application
   """
   @impl true

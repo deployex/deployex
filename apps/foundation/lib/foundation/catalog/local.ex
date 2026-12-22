@@ -321,6 +321,7 @@ defmodule Foundation.Catalog.Local do
       case bin_service do
         :new -> new_path(sname)
         :current -> current_path(sname)
+        _unknown -> nil
       end
 
     Foundation.Language.adapter_for(language).executable_path(release_path, name)
