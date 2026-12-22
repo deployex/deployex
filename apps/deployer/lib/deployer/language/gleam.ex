@@ -10,40 +10,20 @@ defmodule Deployer.Language.Gleam do
   alias Foundation.Common, as: FoundationCommon
 
   @impl true
-  def start_command(%{sname: sname, ports: ports, env: env}, executable_path, "start") do
+  def start_command(%{sname: sname} = state, executable_path, "start") do
     %{name: name} = Catalog.node_info(sname)
-    path = FoundationCommon.remove_deployex_from_path()
-    cookie = FoundationCommon.cookie()
-    app_env = Common.build_export_command(env)
-
-    ports_env =
-      ports
-      |> Common.ports_to_env()
-      |> Common.build_export_command()
-
-    ssl_options =
-      if FoundationCommon.mtls_certificate() do
-        "-proto_dist inet_tls -ssl_dist_optfile /tmp/inet_tls.conf"
-      else
-        ""
-      end
 
     """
-    #{Common.limit_open_files()}
-    unset $(env | grep -E '^(RELEASE|DEPLOYEX)_' | awk -F'=' '{print $1}')
-    unset BINDIR ELIXIR_ERL_OPTIONS ROOTDIR
-    #{app_env}
-    #{ports_env}
-    export PATH=#{path}
+    #{Common.environment(state)}
     PACKAGE=#{name}
     BASE=#{executable_path}
     erl \
       -pa "$BASE"/*/ebin \
       -eval "$PACKAGE@@main:run($PACKAGE)" \
       -noshell \
-      #{ssl_options} \
+      #{Common.distribution_ssl_options()} \
       #{FoundationCommon.erl_name_argument(sname)} \
-      -setcookie #{FoundationCommon.shell_quote(cookie)}
+      -setcookie #{FoundationCommon.shell_quote(FoundationCommon.cookie())}
     """
   end
 

@@ -7,29 +7,14 @@ defmodule Deployer.Language.Elixir do
   alias Deployer.Language.Common
   alias Foundation.Common, as: FoundationCommon
 
+  # The distribution cookie is set as the erlang and gleam adapters do. Without it the app
+  # boots with its release default and DeployEx cannot connect over distribution when it
+  # runs with a non-default cookie. It goes before the app's env, so a RELEASE_COOKIE in
+  # there still wins.
   @impl true
-  def start_command(%{sname: sname, ports: ports, env: env}, executable_path, command) do
-    path = FoundationCommon.remove_deployex_from_path()
-    cookie = FoundationCommon.cookie()
-    app_env = Common.build_export_command(env)
-
-    ports_env =
-      ports
-      |> Common.ports_to_env()
-      |> Common.build_export_command()
-
-    # Set the distribution cookie, as the erlang and gleam adapters do. Without it the app
-    # boots with its release default and DeployEx cannot connect over distribution when it
-    # runs with a non-default cookie. It goes before app_env, so a RELEASE_COOKIE in the
-    # app's env still wins.
+  def start_command(%{sname: sname} = state, executable_path, command) do
     """
-    #{Common.limit_open_files()}
-    unset $(env | grep -E '^(RELEASE|DEPLOYEX)_' | awk -F'=' '{print $1}')
-    unset BINDIR ELIXIR_ERL_OPTIONS ROOTDIR
-    export RELEASE_COOKIE=#{FoundationCommon.shell_quote(cookie)}
-    #{app_env}
-    #{ports_env}
-    export PATH=#{path}
+    #{Common.environment(state, [Common.release_cookie_export()])}
     #{FoundationCommon.release_node_env(sname)}
     #{executable_path} #{command}
     """

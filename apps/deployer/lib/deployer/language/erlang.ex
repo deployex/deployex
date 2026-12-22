@@ -4,38 +4,19 @@ defmodule Deployer.Language.Erlang do
   """
   @behaviour Deployer.Language.Adapter
 
+  require Logger
+
   alias Deployer.Language.Common
   alias Foundation.Common, as: FoundationCommon
 
   @impl true
-  def start_command(%{sname: sname, ports: ports, env: env}, executable_path, "start") do
-    path = FoundationCommon.remove_deployex_from_path()
-    cookie = FoundationCommon.cookie()
-    app_env = Common.build_export_command(env)
-
-    ports_env =
-      ports
-      |> Common.ports_to_env()
-      |> Common.build_export_command()
-
-    ssl_options =
-      if FoundationCommon.mtls_certificate() do
-        "-proto_dist inet_tls -ssl_dist_optfile /tmp/inet_tls.conf"
-      else
-        ""
-      end
-
+  def start_command(%{sname: sname} = state, executable_path, "start") do
     """
-    #{Common.limit_open_files()}
-    unset $(env | grep -E '^(RELEASE|DEPLOYEX)_' | awk -F'=' '{print $1}')
-    unset BINDIR ELIXIR_ERL_OPTIONS ROOTDIR
-    #{app_env}
-    #{ports_env}
-    export PATH=#{path}
+    #{Common.environment(state)}
     export RELX_REPLACE_OS_VARS=true
     #{FoundationCommon.release_node_env(sname)}
-    export RELEASE_COOKIE=#{FoundationCommon.shell_quote(cookie)}
-    export RELEASE_SSL_OPTIONS=\"#{ssl_options}\"
+    #{Common.release_cookie_export()}
+    export RELEASE_SSL_OPTIONS=\"#{Common.distribution_ssl_options()}\"
     #{executable_path} foreground
     """
   end
@@ -59,10 +40,14 @@ defmodule Deployer.Language.Erlang do
   # systools:make_relup reads it.
   @impl true
   def prepare_release_path(name, to_version, path) do
-    releases = "#{path}/releases"
+    from = "#{path}/releases/#{name}.rel"
+    to = "#{path}/releases/#{name}-#{to_version}.rel"
 
-    if File.exists?("#{releases}/#{name}.rel") do
-      File.rename("#{releases}/#{name}.rel", "#{releases}/#{name}-#{to_version}.rel")
+    # It never stops the upgrade by itself: without the renamed file the release handler
+    # fails on the step that reads it, and this line says why
+    with true <- File.exists?(from),
+         {:error, reason} <- File.rename(from, to) do
+      Logger.error("Could not rename #{from} to #{to}, reason: #{inspect(reason)}")
     end
 
     :ok

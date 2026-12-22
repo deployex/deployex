@@ -1,0 +1,217 @@
+defmodule Deployer.Language.AdaptersTest do
+  # The cookie and the mTLS setting are read from the application env
+  use ExUnit.Case, async: false
+
+  import ExUnit.CaptureLog
+
+  alias Deployer.Language
+  alias Deployer.Monitor
+  alias Foundation.Common
+
+  @limit ~s(if [ "$\(ulimit -n\)" = "unlimited" ] || [ "$\(ulimit -n\)" -gt 1048576 ]; ) <>
+           "then ulimit -n 1048576; fi"
+  @unset_deployex "unset $(env | grep -E '^(RELEASE|DEPLOYEX)_' | awk -F'=' '{print $1}')"
+  @unset_erlang "unset BINDIR ELIXIR_ERL_OPTIONS ROOTDIR"
+
+  defp state(language, sname) do
+    %Monitor{
+      sname: sname,
+      language: language,
+      env: ["GREETING=hello world", "FLAG"],
+      ports: [%{key: "PORT", base: 4000}, %{key: "ADMIN_PORT", base: 4100}]
+    }
+  end
+
+  defp path_export, do: "export PATH=#{Common.remove_deployex_from_path()}"
+  defp cookie_export, do: "export RELEASE_COOKIE=#{Common.shell_quote(Common.cookie())}"
+
+  describe "start_command/3" do
+    test "elixir: the cookie goes before the env of the application, which can override it" do
+      sname = "myelixir-abc123"
+
+      assert Language.Elixir.start_command(state("elixir", sname), "/opt/app/bin/app", "start") ==
+               Enum.join(
+                 [
+                   @limit,
+                   @unset_deployex,
+                   @unset_erlang,
+                   cookie_export(),
+                   "export GREETING='hello world' FLAG ",
+                   "export PORT='4000' ADMIN_PORT='4100' ",
+                   path_export(),
+                   Common.release_node_env(sname),
+                   "/opt/app/bin/app start",
+                   ""
+                 ],
+                 "\n"
+               )
+    end
+
+    test "elixir: any command of the release is run, a pre-command included" do
+      command =
+        Language.Elixir.start_command(
+          state("elixir", "myelixir-abc123"),
+          "/opt/app/bin/app",
+          "eval MyApp.Release.migrate"
+        )
+
+      assert String.ends_with?(command, "/opt/app/bin/app eval MyApp.Release.migrate\n")
+    end
+
+    test "erlang: the release is run in the foreground, with what relx reads from the env" do
+      sname = "myerlang-abc123"
+
+      assert Language.Erlang.start_command(state("erlang", sname), "/opt/app/bin/app", "start") ==
+               Enum.join(
+                 [
+                   @limit,
+                   @unset_deployex,
+                   @unset_erlang,
+                   "export GREETING='hello world' FLAG ",
+                   "export PORT='4000' ADMIN_PORT='4100' ",
+                   path_export(),
+                   "export RELX_REPLACE_OS_VARS=true",
+                   Common.release_node_env(sname),
+                   cookie_export(),
+                   ~s(export RELEASE_SSL_OPTIONS="#{ssl_options()}"),
+                   "/opt/app/bin/app foreground",
+                   ""
+                 ],
+                 "\n"
+               )
+    end
+
+    test "gleam: the shipment is run with erl, named and with the cookie as arguments" do
+      sname = "mygleam-abc123"
+
+      assert Language.Gleam.start_command(state("gleam", sname), "/opt/app/shipment", "start") ==
+               Enum.join(
+                 [
+                   @limit,
+                   @unset_deployex,
+                   @unset_erlang,
+                   "export GREETING='hello world' FLAG ",
+                   "export PORT='4000' ADMIN_PORT='4100' ",
+                   path_export(),
+                   "PACKAGE=mygleam",
+                   "BASE=/opt/app/shipment",
+                   # One line: the script continues each line of the erl call with a backslash
+                   ~s(erl   -pa "$BASE"/*/ebin   -eval "$PACKAGE@@main:run\($PACKAGE\)"   -noshell   ) <>
+                     "#{ssl_options()}   #{Common.erl_name_argument(sname)}   " <>
+                     "-setcookie #{Common.shell_quote(Common.cookie())}",
+                   ""
+                 ],
+                 "\n"
+               )
+    end
+
+    test "an application with no env and no ports exports none" do
+      state = %{state("erlang", "myerlang-abc123") | env: [], ports: []}
+
+      assert Language.Erlang.start_command(state, "/opt/app/bin/app", "start")
+             |> String.split("\n")
+             |> Enum.slice(3, 3) == ["", "", path_export()]
+    end
+
+    for {language, adapter} <- [{"erlang", Language.Erlang}, {"gleam", Language.Gleam}] do
+      test "#{language}: a command that is not start is not run" do
+        state = state(unquote(language), "my#{unquote(language)}-abc123")
+
+        assert capture_log(fn ->
+                 assert unquote(adapter).start_command(state, "/opt/app/bin/app", "eval x") =~
+                          ~r/^echo "Running not supported for language: #{unquote(language)}, /
+               end) =~ "command: eval x"
+      end
+    end
+  end
+
+  describe "the boot status that counts as ready" do
+    test "is started for every language, and starting too for gleam, which never finishes" do
+      for adapter <- [Language.Elixir, Language.Erlang, Language.Gleam, Language.Unsupported] do
+        assert adapter.ready_from_boot_status?({:started, :started})
+        refute adapter.ready_from_boot_status?({:starting, :starting})
+      end
+
+      assert Language.Gleam.ready_from_boot_status?({:starting, :started})
+      refute Language.Elixir.ready_from_boot_status?({:starting, :started})
+      refute Language.Erlang.ready_from_boot_status?({:starting, :started})
+    end
+  end
+
+  test "only elixir and erlang hot upgrade" do
+    assert Language.Elixir.hot_upgrade_supported?()
+    assert Language.Erlang.hot_upgrade_supported?()
+    refute Language.Gleam.hot_upgrade_supported?()
+  end
+
+  describe "the hot upgrade hooks of erlang" do
+    @describetag :tmp_dir
+
+    setup %{tmp_dir: tmp_dir} do
+      File.mkdir_p!("#{tmp_dir}/releases")
+      File.mkdir_p!("#{tmp_dir}/bin")
+      :ok
+    end
+
+    test "prepare_release_path/3 names the .rel file after the version", %{tmp_dir: tmp_dir} do
+      File.write!("#{tmp_dir}/releases/myapp.rel", "rel")
+
+      assert :ok = Language.Erlang.prepare_release_path("myapp", "1.2.3", tmp_dir)
+
+      refute File.exists?("#{tmp_dir}/releases/myapp.rel")
+      assert File.read!("#{tmp_dir}/releases/myapp-1.2.3.rel") == "rel"
+    end
+
+    test "prepare_release_path/3 leaves a release with no plain .rel as it is", %{
+      tmp_dir: tmp_dir
+    } do
+      File.write!("#{tmp_dir}/releases/myapp-1.2.3.rel", "already named")
+
+      assert capture_log(fn ->
+               assert :ok = Language.Erlang.prepare_release_path("myapp", "1.2.3", tmp_dir)
+             end) == ""
+
+      assert File.read!("#{tmp_dir}/releases/myapp-1.2.3.rel") == "already named"
+    end
+
+    test "prepare_release_path/3 logs a rename that fails, and does not raise", %{
+      tmp_dir: tmp_dir
+    } do
+      File.write!("#{tmp_dir}/releases/myapp.rel", "rel")
+      # A directory where the renamed file would go
+      File.mkdir_p!("#{tmp_dir}/releases/myapp-1.2.3.rel/in-the-way")
+
+      log =
+        capture_log(fn ->
+          assert :ok = Language.Erlang.prepare_release_path("myapp", "1.2.3", tmp_dir)
+        end)
+
+      assert log =~ "Could not rename #{tmp_dir}/releases/myapp.rel"
+      assert File.exists?("#{tmp_dir}/releases/myapp.rel")
+    end
+
+    test "finalize_permanent_binary/3 makes the script of the version the one that starts", %{
+      tmp_dir: tmp_dir
+    } do
+      File.write!("#{tmp_dir}/bin/myapp", "old")
+      File.write!("#{tmp_dir}/bin/myapp-1.2.3", "new")
+
+      assert :ok = Language.Erlang.finalize_permanent_binary("myapp", "1.2.3", tmp_dir)
+
+      assert File.read!("#{tmp_dir}/bin/myapp") == "new"
+    end
+  end
+
+  test "the hooks of the other languages do nothing" do
+    for adapter <- [Language.Elixir, Language.Gleam, Language.Unsupported] do
+      assert :ok = adapter.prepare_release_path("myapp", "1.2.3", "/nonexistent")
+      assert :ok = adapter.finalize_permanent_binary("myapp", "1.2.3", "/nonexistent")
+    end
+  end
+
+  defp ssl_options do
+    if Common.mtls_certificate(),
+      do: "-proto_dist inet_tls -ssl_dist_optfile /tmp/inet_tls.conf",
+      else: ""
+  end
+end
