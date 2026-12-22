@@ -513,6 +513,8 @@ A monitored application's CI can go further than building a hot-upgrade artifact
 
 See [myumbrella](https://github.com/deployex/myumbrella)'s [`relup-guard.yml`](https://github.com/deployex/myumbrella/blob/main/.github/workflows/relup-guard.yml), which drives this through [relup-guard-elixir](https://github.com/deployex/relup-guard-elixir), for a working example.
 
+![DeployEx's deploy loop: first run, full deploy vs. hot upgrade, and the rollback timer ghosting a bad version](../../static/deployment_architecture.png)
+
 Two things about the rollout are worth knowing before you rely on it.
 
 **Migrations run before the upgrade, from the new version.**
