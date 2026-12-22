@@ -127,6 +127,7 @@ defmodule Deployer.HotUpgrade.Application do
   alias Deployer.HotUpgrade.Protocols
   alias Deployer.HotUpgrade.Relup
   alias Deployer.HotUpgrade.VersionUpdate
+  alias Deployer.Language
   alias Foundation.Rpc
 
   @typedoc """
@@ -363,50 +364,49 @@ defmodule Deployer.HotUpgrade.Application do
           from_version: from_version,
           to_version: to_version
         } = check
-      )
-      when language in ["elixir", "erlang"] do
-    # NOTE: Single file for a single app, multiple files for an umbrella and/or
-    # dependencies that were hot-upgraded alongside it. The glob is the same
-    # for both languages: Jellyfish and rebar3_jellyfish_plugin write the same
-    # jellyfish.json shape at the same lib/<app>-<vsn>/ebin/ location.
-    jellyfish_files =
-      "#{new_path}/lib/*-*/ebin/jellyfish.json"
-      |> Path.wildcard()
-      |> jellyfish_files_of_upgrade(check)
+      ) do
+    if Language.adapter_for(language).hot_upgrade_supported?() do
+      # NOTE: Single file for a single app, multiple files for an umbrella and/or
+      # dependencies that were hot-upgraded alongside it. The glob is the same
+      # for both languages: Jellyfish and rebar3_jellyfish_plugin write the same
+      # jellyfish.json shape at the same lib/<app>-<vsn>/ebin/ location.
+      jellyfish_files =
+        "#{new_path}/lib/*-*/ebin/jellyfish.json"
+        |> Path.wildcard()
+        |> jellyfish_files_of_upgrade(check)
 
-    with {:ok, jellyfish_info} <-
-           check_jellyfish_files(jellyfish_files, from_version, to_version),
-         :ok <- check_runtime(check) do
-      {:ok, jellyfish_info}
+      with {:ok, jellyfish_info} <-
+             check_jellyfish_files(jellyfish_files, from_version, to_version),
+           :ok <- check_runtime(check) do
+        {:ok, jellyfish_info}
+      end
+      |> case do
+        {:ok, jellyfish_info} ->
+          Logger.warning("HOT UPGRADE version DETECTED - #{inspect(jellyfish_info)}")
+
+          # Copy binary to the release folder under the version directory
+          dest_dir = "#{current_path}/releases/#{to_version}"
+
+          File.rm_rf(dest_dir)
+
+          File.mkdir_p!(dest_dir)
+
+          File.cp!(download_path, "#{dest_dir}/#{name}.tar.gz")
+
+          {:ok, %{check | deploy: :hot_upgrade, jellyfish_info: jellyfish_info}}
+
+        {:error, reason} ->
+          Logger.warning(
+            "HOT UPGRADE version NOT DETECTED, full deployment required, reason: #{inspect(reason)}"
+          )
+
+          {:ok, %{check | deploy: :full_deployment}}
+      end
+    else
+      Logger.warning("HOT UPGRADE version NOT SUPPORTED, full deployment required")
+
+      {:ok, %{check | deploy: :full_deployment}}
     end
-    |> case do
-      {:ok, jellyfish_info} ->
-        Logger.warning("HOT UPGRADE version DETECTED - #{inspect(jellyfish_info)}")
-
-        # Copy binary to the release folder under the version directory
-        dest_dir = "#{current_path}/releases/#{to_version}"
-
-        File.rm_rf(dest_dir)
-
-        File.mkdir_p!(dest_dir)
-
-        File.cp!(download_path, "#{dest_dir}/#{name}.tar.gz")
-
-        {:ok, %{check | deploy: :hot_upgrade, jellyfish_info: jellyfish_info}}
-
-      {:error, reason} ->
-        Logger.warning(
-          "HOT UPGRADE version NOT DETECTED, full deployment required, reason: #{inspect(reason)}"
-        )
-
-        {:ok, %{check | deploy: :full_deployment}}
-    end
-  end
-
-  def do_check(check) do
-    Logger.warning("HOT UPGRADE version NOT SUPPORTED, full deployment required")
-
-    {:ok, %{check | deploy: :full_deployment}}
   end
 
   ### ==========================================================================
@@ -444,20 +444,8 @@ defmodule Deployer.HotUpgrade.Application do
   end
 
   @impl Deployer.HotUpgrade.Adapter
-  def prepare_new_path(name, "erlang", to_version, new_path) do
-    # The release already has its .appup and jellyfish.json in lib/<app>-<vsn>/ebin/, where
-    # rebar3_jellyfish_plugin writes them at build time through a relx overlay. What is
-    # left to do is to name the .rel file after the version, as release_handler expects.
-    releases = "#{new_path}/releases"
-
-    if File.exists?("#{releases}/#{name}.rel") do
-      File.rename("#{releases}/#{name}.rel", "#{releases}/#{name}-#{to_version}.rel")
-    end
-
-    :ok
-  end
-
-  def prepare_new_path(_name, _language, _to_version, _new_path), do: :ok
+  def prepare_new_path(name, language, to_version, new_path),
+    do: Language.adapter_for(language).prepare_release_path(name, to_version, new_path)
 
   @impl Deployer.HotUpgrade.Adapter
   @spec connect(node()) :: {:error, :not_connecting} | {:ok, node()}
@@ -548,18 +536,9 @@ defmodule Deployer.HotUpgrade.Application do
          root
        ) do
     # The .appup is already in lib/<app>-<vsn>/ebin/, where rebar3_jellyfish_plugin writes
-    # it at build time. Only the .rel rename that rebar3/relx releases need is done here.
-    add_version_to_rel_file = fn ->
-      releases = "#{current_path}/releases"
-
-      if File.exists?("#{releases}/#{name}.rel") do
-        File.rename!("#{releases}/#{name}.rel", "#{releases}/#{name}-#{to_version}.rel")
-      end
-    end
-
-    if language == "erlang" do
-      add_version_to_rel_file.()
-    end
+    # it at build time. Only the .rel rename that rebar3/relx releases need is done here -
+    # see Deployer.Language.Adapter#prepare_release_path/3.
+    Language.adapter_for(language).prepare_release_path(name, to_version, current_path)
 
     Rpc.call(
       node,
@@ -673,12 +652,7 @@ defmodule Deployer.HotUpgrade.Application do
       :ok ->
         Logger.info("Made release permanent: #{to_version}")
 
-        if language == "erlang" do
-          File.cp!(
-            "#{current_path}/bin/#{name}-#{to_version}",
-            "#{current_path}/bin/#{name}"
-          )
-        end
+        Language.adapter_for(language).finalize_permanent_binary(name, to_version, current_path)
 
         :ok
 

@@ -27,6 +27,7 @@ defmodule Deployer.Monitor.Probe do
   so it has its own entry point rather than sharing the clauses of `ready?/4`.
   """
 
+  alias Deployer.Language
   alias Deployer.Monitor.Probe.Http
   alias Foundation.Rpc
   alias Foundation.Yaml.Liveness
@@ -78,9 +79,8 @@ defmodule Deployer.Monitor.Probe do
   ### ==========================================================================
   ### Private functions
   ### ==========================================================================
-  defp booted?(_language, {:started, :started}), do: true
-  defp booted?("gleam", {:starting, :started}), do: true
-  defp booted?(_language, _status), do: false
+  defp booted?(language, status),
+    do: Language.adapter_for(language).ready_from_boot_status?(status)
 
   # The readiness and the liveness sections carry the same http fields
   defp http_ok?(%{port_key: port_key} = probe, ports) do
