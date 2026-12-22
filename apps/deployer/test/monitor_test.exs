@@ -869,7 +869,11 @@ defmodule Deployer.MonitorTest do
         send(test_pid_process, {:handle_ref_event, test_event_ref})
         {:ok, test_pid_process, os_pid}
       end)
-      |> expect(:run, 3, fn commands, _options ->
+      |> expect(:run, 3, fn commands, options ->
+        if commands =~ "eval command1" or commands =~ "eval command2" do
+          assert {:cd, to_charlist(Catalog.current_path(sname))} in options
+        end
+
         assert commands =~ "eval command1" or commands =~ "eval command2" or commands =~ "kill -9"
         {:ok, test_pid_process}
       end)
@@ -1141,6 +1145,10 @@ defmodule Deployer.MonitorTest do
       # its own process group, so a stop also ends the BEAM that `bin/app eval` starts
       assert_received {:pre_command_options, options}
       assert {:group, 0} in options and :kill_group in options
+
+      # a hot upgrade's pre-commands run against the newly-unpacked release, not the one
+      # currently running
+      assert {:cd, to_charlist(Catalog.new_path(context.elixir_sname))} in options
 
       assert_received {:ran, first}
       assert_received {:ran, second}

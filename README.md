@@ -124,7 +124,7 @@ What DeployEx adds to it is in [Hot-Upgrades](guides/docs/hot-upgrades/README.md
 - Rolled-back monitored app versions are ghosted, preventing their redeployment.
 - Ensures all nodes remain connected to the OTP distribution, including DeployEx itself.
 - Supports OTP distribution with mutual TLS (mTLS) for secure monitoring of apps and DeployEx.
-- Provides the ability to run pre-commands prior deployments for Database migrations or any other eval command.
+- Provides the ability to run pre-commands prior deployments for Database migrations, as an `eval` expression or a plain script.
 - Provides a friendly UI that only authenticated users can access, with admin and read-only roles:
   - The admin user and its password.
   - GitHub sign-in, for the emails and domains of an allow-list.
@@ -233,7 +233,7 @@ Expected JSON format for `current.json`:
 }
 ```
 
-Each pre-command of an Elixir app runs in a shell as `bin/<monitored_app> <pre-command>`. Quote an expression that has parentheses or spaces, for example `"eval 'MyApp.Release.migrate(:all)'"`.
+`pre_commands` run in order before the application starts, for database migrations for instance. See [Pre-commands](#pre-commands-elixir-only) for the two forms a pre-command takes and what happens when one fails.
 
 ##### Signed releases
 
@@ -312,7 +312,64 @@ For more information, please check [Hot-Upgrades](guides/docs/hot-upgrades/READM
 
 ### Pre-commands (Elixir only)
 
-Your application will likely require database commands, such as migrations. DeployEx handles these through pre-commands specified in `current.json` under the `pre_commands` field. These commands will be executed in the order they are listed, before the application starts. If a pre-command fails, the release is not installed on that instance: a hot upgrade ghosts the version at once, and a full deployment retries until `deploy_rollback_timeout_ms` and then ghosts it. A hot upgrade gives its pre-commands up to `deploy_rollback_timeout_ms` from the moment they start. If they run longer, DeployEx stops them and ghosts the version. If they cannot start, or the application does not run again after them, DeployEx deploys the version fully instead, which runs the pre-commands, even if they already ran. If a pre-command is needed and does not require changes to the application itself, using pre-commands in conjunction with hotupgrade is ideal to avoid unnecessary downtime.
+Pre-commands are what has to run before a version starts, database migrations for instance. They are listed in `pre_commands` of [`current.json`](#version-file-currentjson) and run in that order. Erlang and Gleam applications do not support them yet.
+
+A pre-command takes one of two forms:
+
+| Form | Example | How DeployEx runs it |
+|---|---|---|
+| An `eval` expression | `"eval MyApp.Release.migrate"` | `bin/<app> eval MyApp.Release.migrate` |
+| A script of the release | `"./migrate.sh"` | As written, from the root of the release |
+
+Both get the environment the application starts with: its `env` and ports from the YAML and its secrets, with none of DeployEx's own variables.
+
+#### An `eval` expression
+
+```json
+{
+  "version": "1.0.0",
+  "pre_commands": ["eval MyApp.Release.create", "eval MyApp.Release.migrate"],
+  "hash": "local"
+}
+```
+
+- Write only what comes after `bin/<app>`. DeployEx adds it, so `"bin/my_app eval ..."` would name the release twice.
+- Quote an expression that has parentheses or spaces: `"eval 'MyApp.Release.migrate(:all)'"`.
+
+#### A script
+
+Anything that does not start with `eval` is run as a shell line. Use it when a migration is more than one expression, or when the release already ships a script for it.
+
+Put the script in `rel/overlays`, which `mix release` copies to the root of the release, and make it executable:
+
+```sh
+#!/bin/sh
+# rel/overlays/migrate.sh
+set -eu
+
+bin/my_app eval MyApp.Release.create
+bin/my_app eval MyApp.Release.migrate
+```
+
+```json
+{
+  "version": "1.0.0",
+  "pre_commands": ["./migrate.sh"],
+  "hash": "local"
+}
+```
+
+The script runs from the root of the release, where `bin/` and `releases/` are, so its relative paths start there. The `bin/migrate` that `mix phx.gen.release` writes works the same way, as `"bin/migrate"`.
+
+#### When a pre-command fails
+
+A version whose pre-commands fail is not installed on that instance.
+
+- **Full deployment:** the pre-commands are tried again until `deploy_rollback_timeout_ms`, and then the version is ghosted.
+- **Hot upgrade:** the version is ghosted at once. Its pre-commands have `deploy_rollback_timeout_ms` from the moment they start; if they run longer, DeployEx stops them and ghosts the version.
+- **Hot upgrade that falls back:** if the pre-commands cannot start, or the application does not run again after them, DeployEx deploys the version fully, which runs the pre-commands again. Write them so that a second run does no harm.
+
+A change that only needs a pre-command and no restart of the application is a good fit for a hot upgrade: the migration runs and the application never stops.
 
 ### 🔐 Secrets Requirements
 

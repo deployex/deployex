@@ -6,6 +6,7 @@ defmodule Deployer.Monitor.Application do
   require Logger
 
   alias Deployer.Engine
+  alias Deployer.Language
   alias Deployer.Monitor
   alias Deployer.Status
   alias Foundation.Catalog
@@ -570,138 +571,12 @@ defmodule Deployer.Monitor.Application do
   #       - Unset DeployEx's own DEPLOYEX_* variables, which hold its secrets with the env adapter
   #       - Export RELEASE_NODE with sname
   #       - Export listening port that needs to be one per app
-  defp run_app_bin(state, executable_path, command)
-
-  defp run_app_bin(
-         %{sname: sname, language: "elixir", ports: ports, env: env},
-         executable_path,
-         command
-       ) do
-    path = Common.remove_deployex_from_path()
-    cookie = Common.cookie()
-    app_env = build_export_command(env)
-
-    ports_env =
-      ports
-      |> ports_to_env()
-      |> build_export_command()
-
-    # Set the distribution cookie, as the erlang and gleam clauses do. Without it the app
-    # boots with its release default and DeployEx cannot connect over distribution when it
-    # runs with a non-default cookie. It goes before app_env, so a RELEASE_COOKIE in the
-    # app's env still wins.
-    """
-    #{limit_open_files()}
-    unset $(env | grep -E '^(RELEASE|DEPLOYEX)_' | awk -F'=' '{print $1}')
-    unset BINDIR ELIXIR_ERL_OPTIONS ROOTDIR
-    export RELEASE_COOKIE=#{Common.shell_quote(cookie)}
-    #{app_env}
-    #{ports_env}
-    export PATH=#{path}
-    #{Common.release_node_env(sname)}
-    #{executable_path} #{command}
-    """
+  #
+  # What each language's release needs here differs (cookie placement, mTLS flags, how it is
+  # actually exec'd) - see Deployer.Language.Adapter and its elixir/erlang/gleam implementations.
+  defp run_app_bin(%{language: language} = state, executable_path, command) do
+    Language.adapter_for(language).start_command(state, executable_path, command)
   end
-
-  defp run_app_bin(
-         %{sname: sname, language: "erlang", ports: ports, env: env},
-         executable_path,
-         "start"
-       ) do
-    path = Common.remove_deployex_from_path()
-    cookie = Common.cookie()
-    app_env = build_export_command(env)
-
-    ports_env =
-      ports
-      |> ports_to_env()
-      |> build_export_command()
-
-    ssl_options =
-      if Common.mtls_certificate() do
-        "-proto_dist inet_tls -ssl_dist_optfile /tmp/inet_tls.conf"
-      else
-        ""
-      end
-
-    """
-    #{limit_open_files()}
-    unset $(env | grep -E '^(RELEASE|DEPLOYEX)_' | awk -F'=' '{print $1}')
-    unset BINDIR ELIXIR_ERL_OPTIONS ROOTDIR
-    #{app_env}
-    #{ports_env}
-    export PATH=#{path}
-    export RELX_REPLACE_OS_VARS=true
-    #{Common.release_node_env(sname)}
-    export RELEASE_COOKIE=#{Common.shell_quote(cookie)}
-    export RELEASE_SSL_OPTIONS=\"#{ssl_options}\"
-    #{executable_path} foreground
-    """
-  end
-
-  defp run_app_bin(
-         %{sname: sname, language: "gleam", ports: ports, env: env},
-         executable_path,
-         "start"
-       ) do
-    %{name: name} = Catalog.node_info(sname)
-    path = Common.remove_deployex_from_path()
-    cookie = Common.cookie()
-    app_env = build_export_command(env)
-
-    ports_env =
-      ports
-      |> ports_to_env()
-      |> build_export_command()
-
-    ssl_options =
-      if Common.mtls_certificate() do
-        "-proto_dist inet_tls -ssl_dist_optfile /tmp/inet_tls.conf"
-      else
-        ""
-      end
-
-    """
-    #{limit_open_files()}
-    unset $(env | grep -E '^(RELEASE|DEPLOYEX)_' | awk -F'=' '{print $1}')
-    unset BINDIR ELIXIR_ERL_OPTIONS ROOTDIR
-    #{app_env}
-    #{ports_env}
-    export PATH=#{path}
-    PACKAGE=#{name}
-    BASE=#{executable_path}
-    erl \
-      -pa "$BASE"/*/ebin \
-      -eval "$PACKAGE@@main:run($PACKAGE)" \
-      -noshell \
-      #{ssl_options} \
-      #{Common.erl_name_argument(sname)} \
-      -setcookie #{Common.shell_quote(cookie)}
-    """
-  end
-
-  defp run_app_bin(%{sname: sname, language: language}, _executable_path, command) do
-    msg =
-      "Running not supported for language: #{language}, sname: #{sname}, command: #{command}"
-
-    Logger.warning(msg)
-    "echo \"#{msg}\""
-  end
-
-  # The Erlang VM sizes its table of ports from the limit of open files, unless it is
-  # started with +Q. Where that limit is about a billion, in a Kubernetes pod on containerd
-  # or under a systemd unit with LimitNOFILE=infinity on a recent kernel, the VM of an
-  # application that has no +Q asks for gigabytes when it boots, and is killed where
-  # memory is limited. A limit above the cap is lowered to it for the application and what
-  # it starts. One that is at or below it is kept, so a host as it was is not changed.
-  @max_open_files 1_048_576
-
-  defp limit_open_files do
-    ~s(if [ "$\(ulimit -n\)" = "unlimited" ] || [ "$\(ulimit -n\)" -gt #{@max_open_files} ]; ) <>
-      "then ulimit -n #{@max_open_files}; fi"
-  end
-
-  defp ports_to_env(ports), do: Enum.map(ports, fn port -> "#{port.key}=#{port.base}" end)
 
   # The credentials DeployEx itself reads 1Password with. A monitored application starts as a
   # child of DeployEx and would inherit them
@@ -872,21 +747,11 @@ defmodule Deployer.Monitor.Application do
   defp keep_secret_env(nil), do: Process.delete(@secret_env_key)
   defp keep_secret_env(env), do: Process.put(@secret_env_key, Redacted.wrap(env))
 
-  defp build_export_command([]), do: ""
-
-  # Quote each value, so spaces and shell characters reach the monitored app as written
-  defp build_export_command(env_list) do
-    Enum.reduce(env_list, "export ", fn env, acc ->
-      acc <> "#{quote_env_value(env)} "
-    end)
-  end
-
-  defp quote_env_value(env) do
-    case String.split(env, "=", parts: 2) do
-      [key, value] -> "#{key}=#{Common.shell_quote(value)}"
-      [key] -> key
-    end
-  end
+  # A pre-command that is a plain script, not an eval expression, is one `rel/overlays` ships
+  # at the root of the release - this is where it is found, the same root bin_path/2 itself
+  # builds the executable's own path from
+  defp release_root(sname, :new), do: Catalog.new_path(sname)
+  defp release_root(sname, :current), do: Catalog.current_path(sname)
 
   defp execute_pre_commands(state, pre_commands, bin_service, secret_env \\ [])
 
@@ -911,6 +776,7 @@ defmodule Deployer.Monitor.Application do
 
       Commander.run(run_app_bin(state, migration_exec, pre_command), [
         :sync,
+        {:cd, release_root(sname, bin_service) |> to_charlist},
         {:env, os_env(secret_env)},
         {:stdout, Catalog.stdout_path(sname) |> to_charlist, [:append, {:mode, 0o600}]},
         {:stderr, Catalog.stderr_path(sname) |> to_charlist, [:append, {:mode, 0o600}]}
@@ -960,6 +826,7 @@ defmodule Deployer.Monitor.Application do
         # Its own process group, so a stop also ends the BEAM that `bin/app eval` starts
         {:group, 0},
         :kill_group,
+        {:cd, release_root(sname, run.bin_service) |> to_charlist},
         {:env, os_env(secret_env)},
         {:stdout, Catalog.stdout_path(sname) |> to_charlist, [:append, {:mode, 0o600}]},
         {:stderr, Catalog.stderr_path(sname) |> to_charlist, [:append, {:mode, 0o600}]}

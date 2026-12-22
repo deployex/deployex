@@ -49,7 +49,10 @@ defmodule DeployexWeb.UI.Tags do
     """
   end
 
-  attr :name, :string, required: true, doc: "elixir, erlang, gleam, linux, macos or deployex"
+  attr :name, :string,
+    required: true,
+    doc: "elixir, erlang, gleam, linux, macos or deployex - anything else shows a generic icon"
+
   attr :label, :string, default: nil
   attr :small, :boolean, default: false
 
@@ -66,7 +69,7 @@ defmodule DeployexWeb.UI.Tags do
   def lang(assigns) do
     ~H"""
     <span
-      class={["dx-lang", "dx-lang-#{@name}", @small && "dx-lang-sm"]}
+      class={["dx-lang", lang_class(@name), @small && "dx-lang-sm"]}
       role={@label && "img"}
       aria-label={@label}
       aria-hidden={is_nil(@label) && "true"}
@@ -74,6 +77,13 @@ defmodule DeployexWeb.UI.Tags do
     ></span>
     """
   end
+
+  @known_langs ~w(elixir erlang gleam linux macos deployex)
+
+  # Any language DeployEx doesn't have an icon for falls back to a generic one, same as
+  # Deployer.Language.Unsupported does for running it - an icon-less language still shows a tag.
+  defp lang_class(name) when name in @known_langs, do: "dx-lang-#{name}"
+  defp lang_class(_name), do: "dx-lang-unknown"
 
   defp tag_class(:full), do: "dx-dtag-full"
   defp tag_class(:hot), do: "dx-dtag-hot"
