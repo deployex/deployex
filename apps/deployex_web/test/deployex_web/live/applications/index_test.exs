@@ -336,11 +336,12 @@ defmodule DeployexWeb.Applications.IndexTest do
   end
 
   @tag :capture_log
-  test "a Python or a Go instance has no OTP distribution to open - there is no node to ask",
+  test "a Python, a Go or a Rust instance has no OTP distribution to open - there is no node to ask",
        %{conn: conn} do
     stub_monitoring([
       FixtureStatus.application(%{name: "mypythonapp", language: "python", otp: nil}),
-      FixtureStatus.application(%{name: "mygoapp", language: "go", otp: nil})
+      FixtureStatus.application(%{name: "mygoapp", language: "go", otp: nil}),
+      FixtureStatus.application(%{name: "myrustapp", language: "rust", otp: nil})
     ])
 
     {:ok, view, _html} = live(conn, ~p"/applications")
@@ -358,19 +359,26 @@ defmodule DeployexWeb.Applications.IndexTest do
     refute html =~ "OTP distribution"
     assert html =~ "this process has no thresholds to watch"
     refute html =~ "observer_web shows none"
+
+    view |> element("#app-myrustapp-toggle") |> render_click()
+    html = view |> element("#instance-myrustapp-abc123-limits") |> render_click()
+    refute has_element?(view, "#instance-myrustapp-abc123-distribution")
+    refute html =~ "OTP distribution"
+    assert html =~ "this process has no thresholds to watch"
+    refute html =~ "observer_web shows none"
   end
 
   @tag :capture_log
   test "an unsupported language has no OS process either, so it says so instead", %{conn: conn} do
     stub_monitoring([
-      FixtureStatus.application(%{name: "myrustapp", language: "rust", otp: nil})
+      FixtureStatus.application(%{name: "myzigapp", language: "zig", otp: nil})
     ])
 
     {:ok, view, _html} = live(conn, ~p"/applications")
 
-    view |> element("#app-myrustapp-toggle") |> render_click()
-    html = view |> element("#instance-myrustapp-abc123-limits") |> render_click()
-    refute has_element?(view, "#instance-myrustapp-abc123-distribution")
+    view |> element("#app-myzigapp-toggle") |> render_click()
+    html = view |> element("#instance-myzigapp-abc123-limits") |> render_click()
+    refute has_element?(view, "#instance-myzigapp-abc123-distribution")
     refute html =~ "OTP distribution"
     refute html =~ "this process has no thresholds to watch"
     assert html =~ "DeployEx does not run this application"
@@ -574,13 +582,13 @@ defmodule DeployexWeb.Applications.IndexTest do
   end
 
   @tag :capture_log
-  test "a Python or a Go instance has no shell or Observer Web icon, unlike an Elixir one", %{
-    conn: conn
-  } do
+  test "a Python, a Go or a Rust instance has no shell or Observer Web icon, unlike an Elixir one",
+       %{conn: conn} do
     stub_monitoring([
       FixtureStatus.application(%{name: "myphoenixapp"}),
       FixtureStatus.application(%{name: "mypythonapp", language: "python", otp: nil}),
-      FixtureStatus.application(%{name: "mygoapp", language: "go", otp: nil})
+      FixtureStatus.application(%{name: "mygoapp", language: "go", otp: nil}),
+      FixtureStatus.application(%{name: "myrustapp", language: "rust", otp: nil})
     ])
 
     {:ok, view, _html} = live(conn, ~p"/applications")
@@ -598,6 +606,11 @@ defmodule DeployexWeb.Applications.IndexTest do
     html = view |> element("#app-mygoapp-toggle") |> render_click()
     refute has_element?(view, "#instance-mygoapp-abc123-shell")
     refute has_element?(view, "#instance-mygoapp-abc123-observer")
+    refute html =~ "No shell"
+
+    html = view |> element("#app-myrustapp-toggle") |> render_click()
+    refute has_element?(view, "#instance-myrustapp-abc123-shell")
+    refute has_element?(view, "#instance-myrustapp-abc123-observer")
     refute html =~ "No shell"
   end
 

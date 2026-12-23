@@ -5,6 +5,7 @@
 ### Enhancements
  * [`PULL-493`](https://github.com/deployex/deployex/pull/493) Sort each app's instance list on the dashboard by uptime (oldest first), with a per-app click-to-reverse toggle - previously the order came from an undocumented OTP ordering further reshuffled by grouping running instances first, so it tracked neither name nor start time
  * [`PULL-506`](https://github.com/deployex/deployex/pull/506) Add Go as a supported language
+ * [`PULL-507`](https://github.com/deployex/deployex/pull/507) Add Rust as a supported language
 
 ### Bug fixes
  * [`PULL-493`](https://github.com/deployex/deployex/pull/493) "Restart all" terminated every instance of an app one at a time, each termination blocking on that instance's own graceful shutdown before the next one even started; instances now terminate concurrently, bounded by the slowest one instead of their sum, with the trailing `Catalog.cleanup` call in that fan-out bounded by its own timeout so a stuck filesystem op cannot deadlock the Worker GenServer. Also fixes the notifications bell panel, which could not scroll past its item cap: the item list was missing `overflow`/`min-height`, and `Phoenix.LiveView.JS.toggle`'s default inline `display: block` silently overrode the panel's `display: flex`

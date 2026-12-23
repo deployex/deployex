@@ -54,6 +54,8 @@ defmodule Foundation.YamlTest do
   @yaml_python_liveness_otp "#{@file_paths}/deployex-python-liveness-otp.yaml"
   @yaml_go_readiness_otp "#{@file_paths}/deployex-go-readiness-otp.yaml"
   @yaml_go_liveness_otp "#{@file_paths}/deployex-go-liveness-otp.yaml"
+  @yaml_rust_readiness_otp "#{@file_paths}/deployex-rust-readiness-otp.yaml"
+  @yaml_rust_liveness_otp "#{@file_paths}/deployex-rust-liveness-otp.yaml"
   @yaml_crash_dump_error "#{@file_paths}/deployex-crash-dump-error.yaml"
   @yaml_release_public_key "#{@file_paths}/deployex-release-public-key.yaml"
   @yaml_release_public_key_error "#{@file_paths}/deployex-release-public-key-error.yaml"
@@ -1077,7 +1079,7 @@ defmodule Foundation.YamlTest do
             send(self(), {:applications, config.applications})
           end)
 
-        assert_received {:applications, [python, python_http, go]}
+        assert_received {:applications, [python, python_http, go, rust]}
 
         assert %Yaml.Readiness{type: :timeout} = python.readiness
         assert python.liveness == nil
@@ -1092,10 +1094,13 @@ defmodule Foundation.YamlTest do
         assert %Yaml.Liveness{type: :http} = python_http.liveness
         refute log =~ "mypythonhttp: no readiness configured"
 
-        # go is now a real adapter with no node either, so it gets the same timeout
+        # go and rust are real adapters with no node either, so each gets the same timeout
         # default as python, not the "nothing is started for it" default Unsupported keeps
         assert %Yaml.Readiness{type: :timeout} = go.readiness
         assert log =~ "mygo: no readiness configured, defaulting to a timeout check"
+
+        assert %Yaml.Readiness{type: :timeout} = rust.readiness
+        assert log =~ "myrust: no readiness configured, defaulting to a timeout check"
       end
     end
 
@@ -1142,6 +1147,30 @@ defmodule Foundation.YamlTest do
       ]) do
         assert_raise RuntimeError,
                      ~s(liveness type "otp" not supported for language "go", ) <>
+                       "which has no node to ask: expected http",
+                     fn -> Yaml.load() end
+      end
+    end
+
+    test "an otp readiness written for a rust application is refused when the file loads" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_rust_readiness_otp end]}
+      ]) do
+        assert_raise RuntimeError,
+                     ~s(readiness type "otp" not supported for language "rust", ) <>
+                       "which has no node to ask: expected http or timeout",
+                     fn -> Yaml.load() end
+      end
+    end
+
+    test "an otp liveness written for a rust application is refused when the file loads" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_rust_liveness_otp end]}
+      ]) do
+        assert_raise RuntimeError,
+                     ~s(liveness type "otp" not supported for language "rust", ) <>
                        "which has no node to ask: expected http",
                      fn -> Yaml.load() end
       end

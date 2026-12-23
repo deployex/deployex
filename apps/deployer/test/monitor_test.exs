@@ -214,7 +214,7 @@ defmodule Deployer.MonitorTest do
         :foundation,
         :applications,
         Enum.map(applications, fn
-          %{name: ^name} = application -> %{application | language: "rust"}
+          %{name: ^name} = application -> %{application | language: "zig"}
           application -> application
         end)
       )
@@ -239,7 +239,7 @@ defmodule Deployer.MonitorTest do
                         MonitorApp.start_service(%Service{
                           name: name,
                           sname: sname,
-                          language: "rust",
+                          language: "zig",
                           ports: ports,
                           retry_delay_pre_commands: 10
                         })
@@ -267,7 +267,7 @@ defmodule Deployer.MonitorTest do
         :foundation,
         :applications,
         Enum.map(applications, fn
-          %{name: ^name} = application -> %{application | language: "rust"}
+          %{name: ^name} = application -> %{application | language: "zig"}
           application -> application
         end)
       )
@@ -295,7 +295,7 @@ defmodule Deployer.MonitorTest do
                  MonitorApp.start_service(%Service{
                    name: name,
                    sname: sname,
-                   language: "rust",
+                   language: "zig",
                    ports: ports,
                    readiness: %Readiness{type: :timeout, min_ready_ms: 10}
                  })
@@ -363,7 +363,12 @@ defmodule Deployer.MonitorTest do
       end)
     end
 
-    for {language, own_group?} <- [{"python", true}, {"go", true}, {"elixir", false}] do
+    for {language, own_group?} <- [
+          {"python", true},
+          {"go", true},
+          {"rust", true},
+          {"elixir", false}
+        ] do
       test "Running application - #{language} is #{if own_group?, do: "", else: "not "}started " <>
              "in a process group of its own, from the root of its release",
            %{elixir_name: name, elixir_sname: sname, ports: ports} do

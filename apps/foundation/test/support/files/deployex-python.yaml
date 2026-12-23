@@ -36,3 +36,9 @@ applications:
     replica_ports:
       - key: PORT
         base: 4100
+  - name: "myrust"
+    language: "rust"
+    replicas: 1
+    replica_ports:
+      - key: PORT
+        base: 4150
