@@ -55,6 +55,9 @@ defmodule Foundation.Language.Elixir do
   def readiness_function_supported?, do: true
 
   @impl true
+  def otp_distribution_supported?, do: true
+
+  @impl true
   def hot_upgrade_supported?, do: true
 
   @impl true

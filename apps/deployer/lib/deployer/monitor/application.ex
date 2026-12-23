@@ -95,7 +95,7 @@ defmodule Deployer.Monitor.Application do
 
     # Without a current pid, the exit of the application that was just stopped is not taken
     # for one it decided by itself, which starts it again
-    {:reply, :ok, %{state | current_pid: nil}}
+    {:reply, :ok, %{state | current_pid: nil, os_pid: nil}}
   end
 
   def handle_call({:restart, _restart}, _from, state) when is_nil(state.current_pid) do
@@ -358,6 +358,7 @@ defmodule Deployer.Monitor.Application do
   def code_change(_old_vsn, state, _extra) do
     {:ok,
      state
+     |> Map.put_new(:os_pid, nil)
      |> Map.put_new(:pre_commands_run, nil)
      |> Map.put_new(:secrets, nil)
      |> Map.put_new(:reported_pre_commands, [])
@@ -557,7 +558,7 @@ defmodule Deployer.Monitor.Application do
             {:kill_timeout, div(shutdown_timeout_ms(sname), 1_000) + 5},
             {:stdout, Catalog.stdout_path(sname) |> to_charlist, [:append, {:mode, 0o600}]},
             {:stderr, Catalog.stderr_path(sname) |> to_charlist, [:append, {:mode, 0o600}]}
-          ]
+          ] ++ os_process_options(state)
         )
 
       Logger.info(
@@ -568,7 +569,7 @@ defmodule Deployer.Monitor.Application do
 
       # Map.put, since a state that missed code_change on a relup has no started_at key. The pre_commands
       # passed, so a later failure starts a new run of reports
-      %{state | current_pid: pid, status: :starting, start_time: now()}
+      %{state | current_pid: pid, os_pid: os_pid, status: :starting, start_time: now()}
       |> Map.put(:started_at, DateTime.utc_now(:second))
       |> Map.put(:reported_pre_commands, [])
     else
@@ -602,6 +603,21 @@ defmodule Deployer.Monitor.Application do
         trigger_run_service(sname, retry_delay_pre_commands)
         reported = Enum.uniq([command | reported_pre_commands(state)])
         Map.put(%{state | status: :pre_commands}, :reported_pre_commands, reported)
+    end
+  end
+
+  # An application with no node of its own is the OS process DeployEx starts and what that
+  # process starts: a web server and its workers, a pool for the heavy work. It gets a
+  # process group of its own, which is killed as a whole once the process ends, so nothing
+  # of it stays behind when it stops or is killed after its shutdown_timeout_ms. A Beam
+  # release is left as it was: what is left of it is looked for by name, see
+  # leftover_process_pattern/2. It also starts from the root of its release, as its
+  # pre-commands do, where a Beam release finds its files from its own script
+  defp os_process_options(%{language: language, sname: sname}) do
+    if Language.adapter_for(language).otp_distribution_supported?() do
+      []
+    else
+      [{:group, 0}, :kill_group, {:cd, sname |> release_root(:current) |> to_charlist()}]
     end
   end
 
@@ -960,6 +976,7 @@ defmodule Deployer.Monitor.Application do
       %{
         state
         | current_pid: nil,
+          os_pid: nil,
           crash_restart_count: crash_restart_count,
           consecutive_crash_count: consecutive_crash_count
       }
@@ -994,7 +1011,13 @@ defmodule Deployer.Monitor.Application do
 
     # The app is down until run_service starts it again. Without a current pid, its exit is not
     # taken for a crash, which would start it a second time
-    %{state | current_pid: nil, force_restart_count: force_restart_count, status: :starting}
+    %{
+      state
+      | current_pid: nil,
+        os_pid: nil,
+        force_restart_count: force_restart_count,
+        status: :starting
+    }
     |> Map.put(:watchdog_restart_count, watchdog_restart_count)
     |> Map.put(:liveness_restart_count, liveness_restart_count)
     |> add_restart(restart)

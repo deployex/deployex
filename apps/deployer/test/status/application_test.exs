@@ -401,6 +401,57 @@ defmodule Deployer.Status.ApplicationTest do
            )
   end
 
+  test "update monitoring apps never tries OTP, or warns about it, for a language with no node",
+       %{sname_1: sname_1, name_1: name_1} do
+    applications = Application.fetch_env!(:foundation, :applications)
+
+    on_exit(fn ->
+      Application.put_env(:foundation, :applications, applications)
+      Catalog.refresh_applications_cache()
+    end)
+
+    Application.put_env(
+      :foundation,
+      :applications,
+      Enum.map(applications, fn
+        %{name: ^name_1} = application -> %{application | language: "python"}
+        application -> application
+      end)
+    )
+
+    Catalog.refresh_applications_cache()
+
+    Deployer.MonitorMock
+    |> expect(:state, 1, fn sname ->
+      %Deployer.Monitor{
+        current_pid: nil,
+        sname: sname,
+        status: :running,
+        crash_restart_count: 0,
+        force_restart_count: 0,
+        start_time: nil
+      }
+    end)
+    |> expect(:list, 1, fn -> [sname_1] end)
+
+    # Never called: a Python instance has no OTP node for DeployEx to connect to
+    Deployer.HotUpgradeMock
+    |> expect(:connect, 0, fn _node -> {:ok, :connected} end)
+
+    Foundation.RpcMock
+    |> stub(:call, fn _node, _module, _functions, _args, _timeout -> nil end)
+
+    assert {:noreply, %{monitoring: monitoring}} =
+             StatusApp.handle_info(:update_apps, %{monitoring: []})
+
+    parent_app = Enum.find(monitoring, &(&1.name == name_1))
+
+    assert Enum.find(
+             parent_app.children,
+             &(&1.name == name_1 and &1.status == :running and &1.otp == nil)
+           )
+  end
+
   test "update monitoring apps reports the start time that the monitor recorded", %{
     sname_1: sname_1,
     sname_2: sname_2,

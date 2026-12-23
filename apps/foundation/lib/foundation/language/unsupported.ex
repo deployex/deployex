@@ -41,6 +41,10 @@ defmodule Foundation.Language.Unsupported do
   @impl true
   def readiness_function_supported?, do: false
 
+  # DeployEx never started a release for this language, so there is no node to connect to
+  @impl true
+  def otp_distribution_supported?, do: false
+
   @impl true
   def hot_upgrade_supported?, do: false
 

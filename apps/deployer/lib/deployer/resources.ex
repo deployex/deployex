@@ -2,9 +2,13 @@ defmodule Deployer.Resources do
   @moduledoc """
   CPU and memory of each running instance, for every language.
 
-  `Deployer.Resources.Server` samples them every few seconds, with no change in the monitored app: CPU from
-  the runtime counter of the instance's BEAM over RPC, memory from its OS process. The process, port and
-  atom counts come from ObserverWeb, through `Sentinel.Watchdog`.
+  `Deployer.Resources.Server` samples them every few seconds, with no change in the monitored app. The
+  CPU is the share of all the cores used between two samples, for every language. For a Beam instance
+  it comes from the runtime counter of its node over RPC, and the memory from the OS process of its
+  VM. A language with no OTP node has no counter to ask for, so both come from the OS: the CPU time and
+  the memory of the process DeployEx started, summed with the ones of every process it started, see
+  `Deployer.Resources.OsProcess`. The process, port and atom counts come from ObserverWeb, through
+  `Sentinel.Watchdog`, and stay Beam-only either way.
   """
 
   alias Deployer.Resources.Server

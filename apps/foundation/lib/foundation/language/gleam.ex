@@ -61,6 +61,9 @@ defmodule Foundation.Language.Gleam do
   def readiness_function_supported?, do: false
 
   @impl true
+  def otp_distribution_supported?, do: true
+
+  @impl true
   def hot_upgrade_supported?, do: false
 
   @impl true

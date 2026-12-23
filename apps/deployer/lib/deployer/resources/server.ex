@@ -9,7 +9,9 @@ defmodule Deployer.Resources.Server do
 
   alias Deployer.Monitor
   alias Deployer.Resources
+  alias Deployer.Resources.OsProcess
   alias Foundation.Catalog
+  alias Foundation.Language
   alias Foundation.Rpc
   alias Host.Commander
 
@@ -81,12 +83,13 @@ defmodule Deployer.Resources.Server do
 
   defp sample(%{table: table, instances: previous} = state) do
     now_ms = System.monotonic_time(:millisecond)
-    running = running_instances()
-    runtimes = rpc_all(Enum.map(running, &elem(&1, 1)), :erlang, :statistics, [:runtime])
-    answered = Enum.filter(running, fn {_sname, node} -> Map.has_key?(runtimes, node) end)
+    {beam_running, os_running} = running_instances()
+
+    runtimes = rpc_all(Enum.map(beam_running, &elem(&1, 1)), :erlang, :statistics, [:runtime])
+    answered = Enum.filter(beam_running, fn {_sname, node} -> Map.has_key?(runtimes, node) end)
     os_pids = os_pids(answered, previous)
 
-    instances =
+    beam_instances =
       for {sname, node} <- answered, Map.has_key?(os_pids, node), into: %{} do
         {runtime_ms, _since_last_call} = Map.fetch!(runtimes, node)
 
@@ -94,7 +97,28 @@ defmodule Deployer.Resources.Server do
          %{node: node, os_pid: Map.fetch!(os_pids, node), runtime_ms: runtime_ms, at_ms: now_ms}}
       end
 
-    memory = read_memory(instances)
+    # A language with no OTP node has no runtime counter to ask over RPC. Its OS pid is
+    # known from when DeployEx started it, and the OS has the CPU time of that process and
+    # of the ones it started, which goes where the runtime counter of a node does: the
+    # share of the CPU is the difference between two samples, for every language
+    os_samples =
+      OsProcess.sample(for {_sname, os_pid} <- os_running, is_integer(os_pid), do: os_pid)
+
+    os_instances =
+      for {sname, os_pid} <- os_running, sample = os_samples[os_pid], into: %{} do
+        {sname,
+         %{
+           node: nil,
+           os_pid: os_pid,
+           runtime_ms: sample.cpu_ms,
+           memory: sample.memory,
+           at_ms: now_ms
+         }}
+      end
+
+    instances = Map.merge(beam_instances, os_instances)
+
+    memory = read_memory(beam_instances)
     # The runtime can report :unknown, and the CPU share then counts one core
     cores =
       case :erlang.system_info(:logical_processors_online) do
@@ -109,7 +133,8 @@ defmodule Deployer.Resources.Server do
         sname: sname,
         cpu: cpu_percent(instance, Map.get(previous, sname), cores),
         cores: cores,
-        memory: Map.get(memory, instance.os_pid),
+        # The one of the whole tree of an OS instance, the one of the VM of a node
+        memory: Map.get(instance, :memory) || Map.get(memory, instance.os_pid),
         sampled_at: sampled_at
       }
 
@@ -119,14 +144,22 @@ defmodule Deployer.Resources.Server do
     %{state | instances: instances}
   end
 
-  # DeployEx samples itself too, for its own row
+  # DeployEx samples itself too, for its own row. Splits every other serving instance into
+  # the ones with an OTP node to ask over RPC and the ones with none, which read their OS pid
+  # from their own monitor instead - it was captured when DeployEx started their process
   defp running_instances do
-    Enum.reduce(Monitor.list(), [{"deployex", Node.self()}], fn sname, acc ->
-      with true <- sname |> Monitor.state() |> Monitor.serving?(),
+    Enum.reduce(Monitor.list(), {[{"deployex", Node.self()}], []}, fn sname, {beam, os} ->
+      monitor_state = Monitor.state(sname)
+
+      with true <- Monitor.serving?(monitor_state),
            %{node: node} <- Catalog.node_info(sname) do
-        [{sname, node} | acc]
+        if Language.adapter_for(monitor_state.language).otp_distribution_supported?() do
+          {[{sname, node} | beam], os}
+        else
+          {beam, [{sname, monitor_state.os_pid} | os]}
+        end
       else
-        _ -> acc
+        _ -> {beam, os}
       end
     end)
   end
@@ -166,7 +199,8 @@ defmodule Deployer.Resources.Server do
          %{node: node} = previous,
          cores
        )
-       when at_ms > previous.at_ms and runtime_ms >= previous.runtime_ms do
+       when is_integer(runtime_ms) and at_ms > previous.at_ms and
+              runtime_ms >= previous.runtime_ms do
     Float.round((runtime_ms - previous.runtime_ms) / ((at_ms - previous.at_ms) * cores) * 100, 4)
   end
 

@@ -969,12 +969,18 @@ defmodule Foundation.Yaml do
       readiness:
         data["readiness"]
         |> check_strict_readiness(data["name"], replica_ports, strict_readiness)
+        |> default_readiness_without_otp(data["name"], data["language"] || @default_language)
         |> warn_if_readiness_unset(data["name"])
         |> parse_readiness()
         |> check_probe_port("readiness", data)
-        |> check_readiness_function(data["language"] || @default_language),
+        |> check_readiness_function(data["language"] || @default_language)
+        |> check_otp_probe("readiness", data["language"] || @default_language),
       crash_dump: parse_crash_dump(data["crash_dump"]),
-      liveness: data["liveness"] |> parse_liveness() |> check_probe_port("liveness", data),
+      liveness:
+        data["liveness"]
+        |> parse_liveness()
+        |> check_probe_port("liveness", data)
+        |> check_otp_probe("liveness", data["language"] || @default_language),
       oban: parse_oban(data["oban"]),
       release_public_key: parse_release_public_key(data["release_public_key"])
     }
@@ -1027,6 +1033,51 @@ defmodule Foundation.Yaml do
   # at every config load, which repeats at each periodic config check (every 30s by
   # default) while a change to the file is pending but not yet applied. Set an explicit
   # `readiness: {type: "otp"}` to keep the same check without the warning.
+  # The default readiness asks the node of the application for its boot status. A language
+  # that DeployEx runs as a plain OS process has no node to ask, so the default would never
+  # pass and the version would be ghosted after deploy_rollback_timeout_ms with nothing to
+  # say why. Its default is the timeout check, the only one that needs nothing from it
+  defp default_readiness_without_otp(nil, name, language) do
+    if otp_probe_supported?(language) do
+      nil
+    else
+      label = if blank?(name), do: "an application with no name set", else: name
+
+      Logger.warning(
+        "#{label}: no readiness configured, defaulting to a timeout check - a #{language} " <>
+          "application has no node to ask for its boot status, so it counts as ready once " <>
+          "its process stays up, whether or not it serves. Set an http readiness to catch " <>
+          "a release that starts and does not answer."
+      )
+
+      %{"type" => "timeout"}
+    end
+  end
+
+  defp default_readiness_without_otp(data, _name, _language), do: data
+
+  # An otp probe written for such a language is refused when the file is loaded, as a
+  # readiness function is for a language that cannot run one
+  defp check_otp_probe(%{type: :otp} = probe, section, language) do
+    if otp_probe_supported?(language) do
+      probe
+    else
+      expected = if section == "readiness", do: "http or timeout", else: "http"
+
+      raise "#{section} type \"otp\" not supported for language #{inspect(language)}, " <>
+              "which has no node to ask: expected #{expected}"
+    end
+  end
+
+  defp check_otp_probe(probe, _section, _language), do: probe
+
+  # A language DeployEx has no adapter for keeps the default as it is: nothing is started
+  # for it, and the file still has to load
+  defp otp_probe_supported?(language) do
+    not Foundation.Language.supported?(language) or
+      Foundation.Language.adapter_for(language).otp_distribution_supported?()
+  end
+
   defp warn_if_readiness_unset(nil, name) do
     label = if blank?(name), do: "an application with no name set", else: name
 

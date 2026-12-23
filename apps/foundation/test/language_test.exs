@@ -5,10 +5,11 @@ defmodule Foundation.LanguageTest do
 
   alias Foundation.Language
 
-  test "resolves the three supported languages to their adapter" do
+  test "resolves the four supported languages to their adapter" do
     assert Language.adapter_for("elixir") == Language.Elixir
     assert Language.adapter_for("erlang") == Language.Erlang
     assert Language.adapter_for("gleam") == Language.Gleam
+    assert Language.adapter_for("python") == Language.Python
   end
 
   test "a language outside that set resolves to Unsupported instead of raising" do
@@ -16,8 +17,8 @@ defmodule Foundation.LanguageTest do
     assert Language.adapter_for(nil) == Language.Unsupported
   end
 
-  test "supported?/1 is true for the three languages only" do
-    assert Enum.all?(["elixir", "erlang", "gleam"], &Language.supported?/1)
+  test "supported?/1 is true for the four languages only" do
+    assert Enum.all?(["elixir", "erlang", "gleam", "python"], &Language.supported?/1)
     refute Language.supported?("go")
     refute Language.supported?(nil)
   end

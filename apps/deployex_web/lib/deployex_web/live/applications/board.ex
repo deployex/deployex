@@ -700,13 +700,19 @@ defmodule DeployexWeb.ApplicationsLive.Board do
             phx-click={dock_open("logs", @instance.sname, @app)}
           />
           <.icon_action
+            :if={@instance.shell?}
             id={"instance-#{@instance.sname}-shell"}
             icon="command-line"
             tip={@instance.shell}
             label={"#{@instance.shell} on #{@instance.sname}, opens in the dock"}
             phx-click={dock_open("shell", @instance.sname, @app)}
           />
-          <span id={"instance-#{@instance.sname}-observer-tip"} class="inline-flex" phx-hook="Tip">
+          <span
+            :if={@instance.shell?}
+            id={"instance-#{@instance.sname}-observer-tip"}
+            class="inline-flex"
+            phx-hook="Tip"
+          >
             <.link
               id={"instance-#{@instance.sname}-observer"}
               class="dx-iact dx-iact-icon"

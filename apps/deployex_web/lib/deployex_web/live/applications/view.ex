@@ -177,6 +177,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
       deploy: child.last_deployment,
       up: up_text(child.uptime),
       shell: DeployexWeb.Instances.shell_label(language),
+      shell?: DeployexWeb.Instances.shell?(language),
       limits: limits,
       warnings: warnings,
       last_crash_at: child.last_crash_at,
@@ -746,6 +747,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
   defp language_name("elixir"), do: "Elixir"
   defp language_name("erlang"), do: "Erlang"
   defp language_name("gleam"), do: "Gleam"
+  defp language_name("python"), do: "Python"
   defp language_name(other), do: to_string(other)
 
   defp system(%Host.Info{host: host, description: description, container: container})

@@ -4,7 +4,7 @@ defmodule Foundation.Language do
   `Foundation.Language.Adapter` implementation that knows how to start it, read its boot
   status, and hot-upgrade it.
 
-  A string that isn't `"elixir"`, `"erlang"` or `"gleam"` resolves to
+  A string that isn't `"elixir"`, `"erlang"`, `"gleam"` or `"python"` resolves to
   `Foundation.Language.Unsupported` rather than raising, so a typo'd or not-yet-supported
   language still loads config and runs harmlessly instead of crashing DeployEx.
   """
@@ -13,6 +13,7 @@ defmodule Foundation.Language do
   def adapter_for("elixir"), do: Foundation.Language.Elixir
   def adapter_for("erlang"), do: Foundation.Language.Erlang
   def adapter_for("gleam"), do: Foundation.Language.Gleam
+  def adapter_for("python"), do: Foundation.Language.Python
   def adapter_for(_language), do: Foundation.Language.Unsupported
 
   @doc """

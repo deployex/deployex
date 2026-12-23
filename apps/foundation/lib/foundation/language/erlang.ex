@@ -52,6 +52,9 @@ defmodule Foundation.Language.Erlang do
   def readiness_function_supported?, do: false
 
   @impl true
+  def otp_distribution_supported?, do: true
+
+  @impl true
   def hot_upgrade_supported?, do: true
 
   # The release already has its .appup and jellyfish.json in lib/<app>-<vsn>/ebin/, where
