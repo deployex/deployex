@@ -97,7 +97,7 @@ defmodule Foundation.CatalogTest do
     end)
 
     Application.put_env(:foundation, :applications, [
-      %{hd(applications) | name: name, language: "rust"} | applications
+      %{hd(applications) | name: name, language: "zig"} | applications
     ])
 
     Foundation.Catalog.refresh_applications_cache()
@@ -106,7 +106,7 @@ defmodule Foundation.CatalogTest do
   end
 
   test "bin_path/2 is nothing for an application of a language with no adapter" do
-    sname = with_unsupported_application("myrustapp")
+    sname = with_unsupported_application("myzigapp")
 
     assert Catalog.bin_path(sname, :current) == nil
     assert Catalog.bin_path(sname, :new) == nil

@@ -52,7 +52,7 @@ defmodule DeployexWeb.UI.Tags do
   attr :name, :string,
     required: true,
     doc:
-      "elixir, erlang, gleam, python, go, linux, macos or deployex - anything else shows a generic icon"
+      "elixir, erlang, gleam, python, go, rust, linux, macos or deployex - anything else shows a generic icon"
 
   attr :label, :string, default: nil
   attr :small, :boolean, default: false
@@ -79,7 +79,7 @@ defmodule DeployexWeb.UI.Tags do
     """
   end
 
-  @known_langs ~w(elixir erlang gleam python go linux macos deployex)
+  @known_langs ~w(elixir erlang gleam python go rust linux macos deployex)
 
   # Any language DeployEx doesn't have an icon for falls back to a generic one, same as
   # Foundation.Language.Unsupported does for running it - an icon-less language still shows a tag.

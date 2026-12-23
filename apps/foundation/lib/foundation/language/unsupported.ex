@@ -1,13 +1,11 @@
 defmodule Foundation.Language.Unsupported do
   @moduledoc """
-  `Foundation.Language.Adapter` for any `language` string that isn't `"elixir"`, `"erlang"` or
-  `"gleam"`. Config still loads for it, and it still starts as a monitored OS process, but
-  booting the release itself is not supported - `start_command/3` logs a warning and echoes
-  a no-op for `"start"` instead of execing anything, and it never hot-upgrades. Any other
-  command (a pre-command) still runs as a plain OS-level script, the same as Erlang and Gleam -
-  but only on a hot upgrade. A full deployment never calls it: `Deployer.Monitor.Application`
-  bails out before pre-commands run at all, for the same `nil` executable path that keeps it
-  from booting the application.
+  `Foundation.Language.Adapter` for any `language` string that isn't `"elixir"`, `"erlang"`,
+  `"gleam"`, `"python"`, `"go"` or `"rust"`. Config still loads for it, but `executable_path/2`
+  is `nil`, so `Deployer.Monitor.Application` bails out before a full deployment ever starts
+  an OS process for it. Any other command (a pre-command) still runs as a plain OS-level
+  script, the same as Erlang and Gleam - but only on a hot upgrade, since `start_command/3`
+  only logs a warning and echoes a no-op for `"start"`, and it never hot-upgrades.
   """
   @behaviour Foundation.Language.Adapter
 

@@ -752,6 +752,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
   defp language_name("gleam"), do: "Gleam"
   defp language_name("python"), do: "Python"
   defp language_name("go"), do: "Go"
+  defp language_name("rust"), do: "Rust"
   defp language_name(other), do: to_string(other)
 
   defp system(%Host.Info{host: host, description: description, container: container})
