@@ -119,8 +119,11 @@ defmodule Deployer.Resources.OsProcessTest do
     end
 
     test "is preferred to the one of ps, which is rounded to a second", %{tmp_dir: tmp_dir} do
+      # The tests are given a path with nothing in it, see config/test.exs: it is put back,
+      # or the ones that run after this one would read the /proc of this machine
+      proc_path = Application.fetch_env!(:deployer, :proc_path)
       Application.put_env(:deployer, :proc_path, tmp_dir)
-      on_exit(fn -> Application.delete_env(:deployer, :proc_path) end)
+      on_exit(fn -> Application.put_env(:deployer, :proc_path, proc_path) end)
 
       write_stat(tmp_dir, 100, "100 (python3) #{@fields}\n")
       stub_ps(["100 1 1000 00:00:02", "101 100 1000 00:00:04"])
