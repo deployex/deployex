@@ -336,6 +336,31 @@ defmodule DeployexWeb.Applications.IndexTest do
   end
 
   @tag :capture_log
+  test "a Python or a Go instance has no OTP distribution to open - there is no node to ask",
+       %{conn: conn} do
+    stub_monitoring([
+      FixtureStatus.application(%{name: "mypythonapp", language: "python", otp: nil}),
+      FixtureStatus.application(%{name: "mygoapp", language: "go", otp: nil})
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    view |> element("#app-mypythonapp-toggle") |> render_click()
+    html = view |> element("#instance-mypythonapp-abc123-limits") |> render_click()
+    refute has_element?(view, "#instance-mypythonapp-abc123-distribution")
+    refute html =~ "OTP distribution"
+    assert html =~ "this process has no thresholds to watch"
+    refute html =~ "observer_web shows none"
+
+    view |> element("#app-mygoapp-toggle") |> render_click()
+    html = view |> element("#instance-mygoapp-abc123-limits") |> render_click()
+    refute has_element?(view, "#instance-mygoapp-abc123-distribution")
+    refute html =~ "OTP distribution"
+    assert html =~ "this process has no thresholds to watch"
+    refute html =~ "observer_web shows none"
+  end
+
+  @tag :capture_log
   test "an instance's details read no distribution until its section opens", %{conn: conn} do
     test_pid = self()
 
@@ -533,12 +558,13 @@ defmodule DeployexWeb.Applications.IndexTest do
   end
 
   @tag :capture_log
-  test "a Python instance has no shell or Observer Web icon, unlike an Elixir one", %{
+  test "a Python or a Go instance has no shell or Observer Web icon, unlike an Elixir one", %{
     conn: conn
   } do
     stub_monitoring([
       FixtureStatus.application(%{name: "myphoenixapp"}),
-      FixtureStatus.application(%{name: "mypythonapp", language: "python", otp: nil})
+      FixtureStatus.application(%{name: "mypythonapp", language: "python", otp: nil}),
+      FixtureStatus.application(%{name: "mygoapp", language: "go", otp: nil})
     ])
 
     {:ok, view, _html} = live(conn, ~p"/applications")
@@ -551,6 +577,11 @@ defmodule DeployexWeb.Applications.IndexTest do
     html = view |> element("#app-mypythonapp-toggle") |> render_click()
     refute has_element?(view, "#instance-mypythonapp-abc123-shell")
     refute has_element?(view, "#instance-mypythonapp-abc123-observer")
+    refute html =~ "No shell"
+
+    html = view |> element("#app-mygoapp-toggle") |> render_click()
+    refute has_element?(view, "#instance-mygoapp-abc123-shell")
+    refute has_element?(view, "#instance-mygoapp-abc123-observer")
     refute html =~ "No shell"
   end
 

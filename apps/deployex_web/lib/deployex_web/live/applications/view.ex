@@ -7,6 +7,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
   alias DeployexWeb.HostTime
   alias DeployexWeb.RecentEvents
   alias Foundation.Certificates.PublicKey
+  alias Foundation.Language
   alias Foundation.Yaml.Liveness
   alias Foundation.Yaml.Readiness
 
@@ -178,6 +179,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
       up: up_text(child.uptime),
       shell: DeployexWeb.Instances.shell_label(language),
       shell?: DeployexWeb.Instances.shell?(language),
+      otp_distribution?: Language.adapter_for(language).otp_distribution_supported?(),
       limits: limits,
       warnings: warnings,
       last_crash_at: child.last_crash_at,
@@ -748,6 +750,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
   defp language_name("erlang"), do: "Erlang"
   defp language_name("gleam"), do: "Gleam"
   defp language_name("python"), do: "Python"
+  defp language_name("go"), do: "Go"
   defp language_name(other), do: to_string(other)
 
   defp system(%Host.Info{host: host, description: description, container: container})

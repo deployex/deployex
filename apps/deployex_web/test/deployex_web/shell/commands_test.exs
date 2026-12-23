@@ -82,7 +82,7 @@ defmodule DeployexWeb.Shell.CommandsTest do
     end)
 
     Application.put_env(:foundation, :applications, [
-      %{hd(applications) | name: name, language: "go"} | applications
+      %{hd(applications) | name: name, language: "rust"} | applications
     ])
 
     Foundation.Catalog.refresh_applications_cache()
@@ -91,7 +91,7 @@ defmodule DeployexWeb.Shell.CommandsTest do
   end
 
   test "an instance of a language with no shell is refused, before its release is looked for" do
-    sname = with_unsupported_application("mygoapp")
+    sname = with_unsupported_application("myrustapp")
 
     assert Commands.build(sname, "id") == {:error, :shell_not_supported}
 
