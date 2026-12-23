@@ -1,6 +1,6 @@
 # CHANGELOG (1.0.X)
 
-## 1.1.1 ()
+## 1.2.0 ()
 
 ### Enhancements
  * [`PULL-493`](https://github.com/deployex/deployex/pull/493) Sort each app's instance list on the dashboard by uptime (oldest first), with a per-app click-to-reverse toggle - previously the order came from an undocumented OTP ordering further reshuffled by grouping running instances first, so it tracked neither name nor start time

@@ -7,7 +7,7 @@ azure_storage_account: "myappprodstorage"
 azure_storage_account_key_path: "/home/ubuntu/azure-storage-account-key"
 secrets_adapter: "directory"
 secrets_path: "/home/ubuntu/secrets"
-version: "1.1.1"
+version: "1.2.0"
 otp_version: 28
 otp_tls_certificates: "/usr/local/share/ca-certificates"
 os_target: "ubuntu-24.04"
