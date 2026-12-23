@@ -840,6 +840,7 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
 
   test "bytes and ages read as short text" do
     assert View.bytes(52_428_800) == "50 MB"
+    assert View.bytes(442_368) == "432 KB"
     assert View.age(~U[2026-10-28 15:55:00Z], @now) == "5m ago"
     assert View.age(~U[2026-10-26 16:00:00Z], @now) == "2d ago"
     assert View.age(nil, @now) == nil

@@ -725,7 +725,9 @@ defmodule DeployexWeb.ApplicationsLive.View do
   def bytes(bytes) when bytes >= 1_073_741_824,
     do: "#{:erlang.float_to_binary(bytes / 1_073_741_824, decimals: 1)} GB"
 
-  def bytes(bytes), do: "#{div(bytes, 1_048_576)} MB"
+  def bytes(bytes) when bytes >= 1_048_576, do: "#{div(bytes, 1_048_576)} MB"
+
+  def bytes(bytes), do: "#{div(bytes, 1024)} KB"
 
   @doc false
   def age(nil, _now), do: nil
