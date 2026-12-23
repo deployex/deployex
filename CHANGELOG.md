@@ -1,4 +1,4 @@
-# CHANGELOG (1.0.X)
+# CHANGELOG (1.x.x)
 
 ## 1.2.0 ()
 
@@ -9,6 +9,7 @@
 
 ### Bug fixes
  * [`PULL-493`](https://github.com/deployex/deployex/pull/493) "Restart all" terminated every instance of an app one at a time, each termination blocking on that instance's own graceful shutdown before the next one even started; instances now terminate concurrently, bounded by the slowest one instead of their sum, with the trailing `Catalog.cleanup` call in that fan-out bounded by its own timeout so a stuck filesystem op cannot deadlock the Worker GenServer. Also fixes the notifications bell panel, which could not scroll past its item cap: the item list was missing `overflow`/`min-height`, and `Phoenix.LiveView.JS.toggle`'s default inline `display: block` silently overrode the panel's `display: flex`
+ * [`PULL-509`](https://github.com/deployex/deployex/pull/509) The Applications dashboard rounded any monitored process using under 1 MB of resident memory down to "0 MB", indistinguishable from no reading at all - surfaced by a Rust binary with no runtime of its own using a few hundred KB, but the same for any language whose release is small enough. Adds a KB tier below the existing MB one
 
 ## 1.1.0 🚀 (2026-12-17)
 
