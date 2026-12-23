@@ -124,6 +124,36 @@ defmodule Foundation.Language.AdaptersTest do
                )
     end
 
+    test "python: the executable is run with python3, with what the environment gives it" do
+      sname = "mypython-abc123"
+
+      assert Language.Python.start_command(state("python", sname), "/opt/app/bin/app", "start") ==
+               Enum.join(
+                 [
+                   @limit,
+                   @unset_deployex,
+                   @unset_erlang,
+                   "export GREETING='hello world' FLAG ",
+                   "export PORT='4000' ADMIN_PORT='4100' ",
+                   path_export(),
+                   ~s(exec python3 -u "/opt/app/bin/app"),
+                   ""
+                 ],
+                 "\n"
+               )
+    end
+
+    test "python: a pre-command script gets no node name or cookie either - there is no release" do
+      state = state("python", "mypython-abc123")
+
+      script = Language.Python.start_command(state, "/opt/app/bin/app", "./migrate.sh")
+
+      assert String.ends_with?(script, "\n./migrate.sh\n")
+      refute script =~ "/opt/app/bin/app"
+      refute script =~ "RELEASE_NODE"
+      refute script =~ "RELEASE_COOKIE"
+    end
+
     test "an application with no env and no ports exports none" do
       state = %{state("erlang", "myerlang-abc123") | env: [], ports: []}
 
@@ -135,6 +165,7 @@ defmodule Foundation.Language.AdaptersTest do
     for {language, adapter} <- [
           {"erlang", Language.Erlang},
           {"gleam", Language.Gleam},
+          {"python", Language.Python},
           {"go", Language.Unsupported}
         ] do
       test "#{language}: a command that is not start runs as a plain script, with the same environment" do
@@ -192,6 +223,12 @@ defmodule Foundation.Language.AdaptersTest do
       refute Language.Elixir.ready_from_boot_status?({:starting, :started})
       refute Language.Erlang.ready_from_boot_status?({:starting, :started})
     end
+
+    test "is never ready for python - it is not a BEAM node, whatever status is asked" do
+      refute Language.Python.ready_from_boot_status?({:started, :started})
+      refute Language.Python.ready_from_boot_status?({:starting, :started})
+      refute Language.Python.ready_from_boot_status?({:starting, :starting})
+    end
   end
 
   describe "executable_path/2" do
@@ -204,6 +241,9 @@ defmodule Foundation.Language.AdaptersTest do
 
       assert Language.Gleam.executable_path("/srv/app/current", "myapp") ==
                "/srv/app/current/erlang-shipment"
+
+      assert Language.Python.executable_path("/srv/app/current", "myapp") ==
+               "/srv/app/current/bin/myapp"
     end
 
     test "is nothing for a language DeployEx cannot run" do
@@ -219,8 +259,10 @@ defmodule Foundation.Language.AdaptersTest do
       end
     end
 
-    test "is nothing for a language that started nothing" do
-      assert Language.Unsupported.leftover_process_pattern("myapp", "myapp-abc123") == nil
+    test "is nothing for a language whose started process is the whole application" do
+      for adapter <- [Language.Unsupported, Language.Python] do
+        assert adapter.leftover_process_pattern("myapp", "myapp-abc123") == nil
+      end
     end
   end
 
@@ -229,13 +271,24 @@ defmodule Foundation.Language.AdaptersTest do
     assert Language.Erlang.shell_kind() == :erlang_shell
     assert Language.Gleam.shell_kind() == :erlang_shell
     assert Language.Unsupported.shell_kind() == nil
+    assert Language.Python.shell_kind() == nil
   end
 
   test "only an elixir node can run the readiness function of the YAML" do
     assert Language.Elixir.readiness_function_supported?()
 
-    for adapter <- [Language.Erlang, Language.Gleam, Language.Unsupported] do
+    for adapter <- [Language.Erlang, Language.Gleam, Language.Unsupported, Language.Python] do
       refute adapter.readiness_function_supported?()
+    end
+  end
+
+  test "only the three Beam languages ever join OTP distribution" do
+    for adapter <- [Language.Elixir, Language.Erlang, Language.Gleam] do
+      assert adapter.otp_distribution_supported?()
+    end
+
+    for adapter <- [Language.Unsupported, Language.Python] do
+      refute adapter.otp_distribution_supported?()
     end
   end
 
@@ -243,6 +296,7 @@ defmodule Foundation.Language.AdaptersTest do
     assert Language.Elixir.hot_upgrade_supported?()
     assert Language.Erlang.hot_upgrade_supported?()
     refute Language.Gleam.hot_upgrade_supported?()
+    refute Language.Python.hot_upgrade_supported?()
   end
 
   describe "the hot upgrade hooks of erlang" do
@@ -304,7 +358,7 @@ defmodule Foundation.Language.AdaptersTest do
   end
 
   test "the hooks of the other languages do nothing" do
-    for adapter <- [Language.Elixir, Language.Gleam, Language.Unsupported] do
+    for adapter <- [Language.Elixir, Language.Gleam, Language.Unsupported, Language.Python] do
       assert :ok = adapter.prepare_release_path("myapp", "1.2.3", "/nonexistent")
       assert :ok = adapter.finalize_permanent_binary("myapp", "1.2.3", "/nonexistent")
     end

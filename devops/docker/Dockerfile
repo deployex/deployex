@@ -40,9 +40,12 @@ FROM ${RUNNER_IMAGE}
 # postgresql-client is here for the applications' pre-commands, not for DeployEx itself: an
 # Ecto app whose structure.sql migrations run through Ecto's Postgres structure dump/load
 # shells out to psql, and pre-commands run inside this same container, see "Pre-commands" in
-# README.md.
+# README.md. python3 is here for a monitored Python application: unlike an Elixir or an
+# Erlang release, which ships its own ERTS, a Python application has no runtime of its own
+# and `Foundation.Language.Python.start_command/3` runs it with whatever `python3` this
+# image gives it.
 RUN apt-get update -y && apt-get install -y libstdc++6 openssl libncurses6 libcap2 locales ca-certificates logrotate \
-    postgresql-client \
+    postgresql-client python3 \
     && rm -rf /var/lib/apt/lists/* && sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen
 ENV LANG=en_US.UTF-8 LANGUAGE=en_US:en LC_ALL=en_US.UTF-8
 # The applications are run as this user, never as root

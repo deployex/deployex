@@ -214,7 +214,7 @@ defmodule Deployer.MonitorTest do
         :foundation,
         :applications,
         Enum.map(applications, fn
-          %{name: ^name} = application -> %{application | language: "python"}
+          %{name: ^name} = application -> %{application | language: "go"}
           application -> application
         end)
       )
@@ -239,7 +239,7 @@ defmodule Deployer.MonitorTest do
                         MonitorApp.start_service(%Service{
                           name: name,
                           sname: sname,
-                          language: "python",
+                          language: "go",
                           ports: ports,
                           retry_delay_pre_commands: 10
                         })
@@ -267,7 +267,7 @@ defmodule Deployer.MonitorTest do
         :foundation,
         :applications,
         Enum.map(applications, fn
-          %{name: ^name} = application -> %{application | language: "python"}
+          %{name: ^name} = application -> %{application | language: "go"}
           application -> application
         end)
       )
@@ -295,7 +295,7 @@ defmodule Deployer.MonitorTest do
                  MonitorApp.start_service(%Service{
                    name: name,
                    sname: sname,
-                   language: "python",
+                   language: "go",
                    ports: ports,
                    readiness: %Readiness{type: :timeout, min_ready_ms: 10}
                  })

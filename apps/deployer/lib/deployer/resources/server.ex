@@ -10,6 +10,7 @@ defmodule Deployer.Resources.Server do
   alias Deployer.Monitor
   alias Deployer.Resources
   alias Foundation.Catalog
+  alias Foundation.Language
   alias Foundation.Rpc
   alias Host.Commander
 
@@ -81,12 +82,13 @@ defmodule Deployer.Resources.Server do
 
   defp sample(%{table: table, instances: previous} = state) do
     now_ms = System.monotonic_time(:millisecond)
-    running = running_instances()
-    runtimes = rpc_all(Enum.map(running, &elem(&1, 1)), :erlang, :statistics, [:runtime])
-    answered = Enum.filter(running, fn {_sname, node} -> Map.has_key?(runtimes, node) end)
+    {beam_running, os_running} = running_instances()
+
+    runtimes = rpc_all(Enum.map(beam_running, &elem(&1, 1)), :erlang, :statistics, [:runtime])
+    answered = Enum.filter(beam_running, fn {_sname, node} -> Map.has_key?(runtimes, node) end)
     os_pids = os_pids(answered, previous)
 
-    instances =
+    beam_instances =
       for {sname, node} <- answered, Map.has_key?(os_pids, node), into: %{} do
         {runtime_ms, _since_last_call} = Map.fetch!(runtimes, node)
 
@@ -94,7 +96,17 @@ defmodule Deployer.Resources.Server do
          %{node: node, os_pid: Map.fetch!(os_pids, node), runtime_ms: runtime_ms, at_ms: now_ms}}
       end
 
+    # A language with no OTP node has no runtime counter to ask over RPC either - its OS pid
+    # was already known from when DeployEx started it, so there is nothing left to discover
+    os_instances =
+      for {sname, os_pid} <- os_running, is_integer(os_pid), into: %{} do
+        {sname, %{node: nil, os_pid: os_pid, runtime_ms: nil, at_ms: now_ms}}
+      end
+
+    instances = Map.merge(beam_instances, os_instances)
+
     memory = read_memory(instances)
+    os_cpu = read_os_cpu(os_instances)
     # The runtime can report :unknown, and the CPU share then counts one core
     cores =
       case :erlang.system_info(:logical_processors_online) do
@@ -107,7 +119,9 @@ defmodule Deployer.Resources.Server do
     Enum.each(instances, fn {sname, instance} ->
       resources = %Resources{
         sname: sname,
-        cpu: cpu_percent(instance, Map.get(previous, sname), cores),
+        cpu:
+          Map.get(os_cpu, instance.os_pid) ||
+            cpu_percent(instance, Map.get(previous, sname), cores),
         cores: cores,
         memory: Map.get(memory, instance.os_pid),
         sampled_at: sampled_at
@@ -119,14 +133,22 @@ defmodule Deployer.Resources.Server do
     %{state | instances: instances}
   end
 
-  # DeployEx samples itself too, for its own row
+  # DeployEx samples itself too, for its own row. Splits every other serving instance into
+  # the ones with an OTP node to ask over RPC and the ones with none, which read their OS pid
+  # from their own monitor instead - it was captured when DeployEx started their process
   defp running_instances do
-    Enum.reduce(Monitor.list(), [{"deployex", Node.self()}], fn sname, acc ->
-      with true <- sname |> Monitor.state() |> Monitor.serving?(),
+    Enum.reduce(Monitor.list(), {[{"deployex", Node.self()}], []}, fn sname, {beam, os} ->
+      monitor_state = Monitor.state(sname)
+
+      with true <- Monitor.serving?(monitor_state),
            %{node: node} <- Catalog.node_info(sname) do
-        [{sname, node} | acc]
+        if Language.adapter_for(monitor_state.language).otp_distribution_supported?() do
+          {[{sname, node} | beam], os}
+        else
+          {beam, [{sname, monitor_state.os_pid} | os]}
+        end
       else
-        _ -> acc
+        _ -> {beam, os}
       end
     end)
   end
@@ -166,11 +188,47 @@ defmodule Deployer.Resources.Server do
          %{node: node} = previous,
          cores
        )
-       when at_ms > previous.at_ms and runtime_ms >= previous.runtime_ms do
+       when is_integer(runtime_ms) and at_ms > previous.at_ms and
+              runtime_ms >= previous.runtime_ms do
     Float.round((runtime_ms - previous.runtime_ms) / ((at_ms - previous.at_ms) * cores) * 100, 4)
   end
 
   defp cpu_percent(_instance, _previous, _cores), do: nil
+
+  # One ps call for every instance with no runtime counter of its own to delta against -
+  # ps's own %cpu, the share of one core averaged over the process's recent history
+  defp read_os_cpu(os_instances) when map_size(os_instances) == 0, do: %{}
+
+  defp read_os_cpu(os_instances) do
+    pids = os_instances |> Map.values() |> Enum.map_join(",", & &1.os_pid)
+
+    case Commander.run("ps -o pid=,pcpu= -p #{pids}", [:sync, :stdout]) do
+      {:ok, output} -> parse_ps_cpu(output)
+      {:error, output} when is_list(output) -> parse_ps_cpu(output)
+      _ -> %{}
+    end
+  end
+
+  defp parse_ps_cpu(output) do
+    output
+    |> Keyword.get(:stdout, [])
+    |> Enum.join()
+    |> String.split("\n", trim: true)
+    |> Enum.reduce(%{}, fn line, acc ->
+      case String.split(line) do
+        [pid_str, cpu_str] ->
+          with {pid, ""} <- Integer.parse(pid_str),
+               {cpu, ""} <- Float.parse(cpu_str) do
+            Map.put(acc, pid, cpu)
+          else
+            _ -> acc
+          end
+
+        _ ->
+          acc
+      end
+    end)
+  end
 
   # One ps call for every instance. The resident memory comes in kilobytes
   defp read_memory(instances) when map_size(instances) == 0, do: %{}

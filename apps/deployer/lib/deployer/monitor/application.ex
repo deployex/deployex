@@ -95,7 +95,7 @@ defmodule Deployer.Monitor.Application do
 
     # Without a current pid, the exit of the application that was just stopped is not taken
     # for one it decided by itself, which starts it again
-    {:reply, :ok, %{state | current_pid: nil}}
+    {:reply, :ok, %{state | current_pid: nil, os_pid: nil}}
   end
 
   def handle_call({:restart, _restart}, _from, state) when is_nil(state.current_pid) do
@@ -358,6 +358,7 @@ defmodule Deployer.Monitor.Application do
   def code_change(_old_vsn, state, _extra) do
     {:ok,
      state
+     |> Map.put_new(:os_pid, nil)
      |> Map.put_new(:pre_commands_run, nil)
      |> Map.put_new(:secrets, nil)
      |> Map.put_new(:reported_pre_commands, [])
@@ -568,7 +569,7 @@ defmodule Deployer.Monitor.Application do
 
       # Map.put, since a state that missed code_change on a relup has no started_at key. The pre_commands
       # passed, so a later failure starts a new run of reports
-      %{state | current_pid: pid, status: :starting, start_time: now()}
+      %{state | current_pid: pid, os_pid: os_pid, status: :starting, start_time: now()}
       |> Map.put(:started_at, DateTime.utc_now(:second))
       |> Map.put(:reported_pre_commands, [])
     else
@@ -960,6 +961,7 @@ defmodule Deployer.Monitor.Application do
       %{
         state
         | current_pid: nil,
+          os_pid: nil,
           crash_restart_count: crash_restart_count,
           consecutive_crash_count: consecutive_crash_count
       }
@@ -994,7 +996,13 @@ defmodule Deployer.Monitor.Application do
 
     # The app is down until run_service starts it again. Without a current pid, its exit is not
     # taken for a crash, which would start it a second time
-    %{state | current_pid: nil, force_restart_count: force_restart_count, status: :starting}
+    %{
+      state
+      | current_pid: nil,
+        os_pid: nil,
+        force_restart_count: force_restart_count,
+        status: :starting
+    }
     |> Map.put(:watchdog_restart_count, watchdog_restart_count)
     |> Map.put(:liveness_restart_count, liveness_restart_count)
     |> add_restart(restart)

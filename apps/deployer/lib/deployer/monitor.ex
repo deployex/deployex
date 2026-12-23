@@ -22,6 +22,7 @@ defmodule Deployer.Monitor do
 
   @type t :: %__MODULE__{
           current_pid: pid() | nil,
+          os_pid: non_neg_integer() | nil,
           name: String.t() | nil,
           sname: String.t() | nil,
           port: non_neg_integer(),
@@ -47,6 +48,7 @@ defmodule Deployer.Monitor do
         }
 
   defstruct current_pid: nil,
+            os_pid: nil,
             name: nil,
             sname: nil,
             port: 0,

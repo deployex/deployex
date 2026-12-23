@@ -672,6 +672,11 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
     # A stopped instance is not connected either, and that is no OTP problem
     assert [%{urgent: []}] =
              View.apps([app([child(%{otp: :not_connected, status: :idle})])], %{}, @now)
+
+    # A running Python instance has otp: nil - there was never a node to reach, so this is
+    # not an OTP problem either, unlike a Beam instance DeployEx expected to connect to
+    assert [%{problems: [], urgent: []}] =
+             View.apps([app([child(%{otp: nil})], %{language: "python"})], %{}, @now)
   end
 
   test "DeployEx has its own row, with its limits, the host memory and its certificate" do
@@ -745,6 +750,11 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
              View.apps([app([], %{language: "gleam"})], %{}, @now)
   end
 
+  test "a Python instance gets no shell" do
+    assert [%{language_name: "Python", instances: [%{shell: "No shell"}]}] =
+             View.apps([app([child(%{})], %{language: "python"})], %{}, @now)
+  end
+
   test "the host card shows the system with its architecture, and -- with no reading" do
     assert %{system: "macOS 15.7.4 · " <> _, icon: "macos", up: "3 days"} =
              View.host(%Host.Info{host: "macOS", description: "15.7.4", uptime: "3 days"})
@@ -816,6 +826,7 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
     assert render_component(&Tags.deploy_tag/1, type: :hot, label: "hot upgrade") =~ "dx-dtag-hot"
     assert render_component(&Tags.lang/1, name: "gleam", small: true) =~ "dx-lang-sm"
     assert render_component(&Tags.lang/1, name: "erlang", label: "Erlang") =~ ~s(role="img")
+    assert render_component(&Tags.lang/1, name: "python") =~ "dx-lang-python"
   end
 
   test "a language with no icon of its own falls back to a generic one" do

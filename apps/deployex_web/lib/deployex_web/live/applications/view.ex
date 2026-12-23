@@ -746,6 +746,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
   defp language_name("elixir"), do: "Elixir"
   defp language_name("erlang"), do: "Erlang"
   defp language_name("gleam"), do: "Gleam"
+  defp language_name("python"), do: "Python"
   defp language_name(other), do: to_string(other)
 
   defp system(%Host.Info{host: host, description: description, container: container})

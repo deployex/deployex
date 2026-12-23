@@ -69,6 +69,13 @@ defmodule Foundation.Language.Adapter do
   @callback readiness_function_supported?() :: boolean()
 
   @doc """
+  Whether a running instance of this language is ever expected to join OTP distribution.
+  `false` for a language with no BEAM node to speak of - DeployEx does not attempt to
+  connect to it, and does not warn that it could not: there was never a node to reach.
+  """
+  @callback otp_distribution_supported?() :: boolean()
+
+  @doc """
   Whether this language can ever hot-upgrade. `false` sends every deploy through
   `:full_deployment` instead, the same as a release with no `.appup`/`jellyfish.json`.
   """

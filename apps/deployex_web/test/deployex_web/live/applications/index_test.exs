@@ -533,6 +533,28 @@ defmodule DeployexWeb.Applications.IndexTest do
   end
 
   @tag :capture_log
+  test "a Python instance has no shell or Observer Web icon, unlike an Elixir one", %{
+    conn: conn
+  } do
+    stub_monitoring([
+      FixtureStatus.application(%{name: "myphoenixapp"}),
+      FixtureStatus.application(%{name: "mypythonapp", language: "python", otp: nil})
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    html = view |> element("#app-myphoenixapp-toggle") |> render_click()
+    assert has_element?(view, "#instance-myphoenixapp-abc123-shell")
+    assert has_element?(view, "#instance-myphoenixapp-abc123-observer")
+    assert html =~ "IEx shell"
+
+    html = view |> element("#app-mypythonapp-toggle") |> render_click()
+    refute has_element?(view, "#instance-mypythonapp-abc123-shell")
+    refute has_element?(view, "#instance-mypythonapp-abc123-observer")
+    refute html =~ "No shell"
+  end
+
+  @tag :capture_log
   test "GET /applications shows each failed pre_command as code", %{conn: conn} do
     stub_monitoring([
       FixtureStatus.application(%{

@@ -25,7 +25,9 @@ defmodule Deployer.ResourcesTest do
   defp stub_running(sname, status \\ :running) do
     Deployer.MonitorMock
     |> stub(:list, fn -> [sname] end)
-    |> stub(:state, fn ^sname -> %Deployer.Monitor{sname: sname, status: status} end)
+    |> stub(:state, fn ^sname ->
+      %Deployer.Monitor{sname: sname, status: status, language: "elixir"}
+    end)
   end
 
   # Answers the RPCs as an instance with this runtime counter, and as DeployEx, which samples itself too
@@ -182,7 +184,9 @@ defmodule Deployer.ResourcesTest do
 
     Deployer.MonitorMock
     |> stub(:list, fn -> [sname, other] end)
-    |> stub(:state, fn sname -> %Deployer.Monitor{sname: sname, status: :running} end)
+    |> stub(:state, fn sname ->
+      %Deployer.Monitor{sname: sname, status: :running, language: "elixir"}
+    end)
 
     # One call for every node, and only the nodes that answered are asked for their OS pid
     expect(Foundation.RpcMock, :multicall, fn nodes, :erlang, :statistics, [:runtime], _timeout ->
@@ -202,6 +206,53 @@ defmodule Deployer.ResourcesTest do
 
     assert %Resources{memory: 1_048_576} = Server.get(sname, name)
     assert Server.get(other, name) == nil
+  end
+
+  test "samples the CPU and memory of a Python instance straight from its OS process", %{
+    name: name
+  } do
+    sname = Catalog.create_sname("myelixir")
+
+    Deployer.MonitorMock
+    |> stub(:list, fn -> [sname] end)
+    |> stub(:state, fn ^sname ->
+      %Deployer.Monitor{sname: sname, status: :running, language: "python", os_pid: 4242}
+    end)
+
+    # DeployEx still samples itself over RPC, but never asks the Python instance for
+    # anything - its OS pid was already known from when the process started
+    stub_node(:none, fn -> 0 end)
+
+    stub(Host.CommanderMock, :run, fn
+      "ps -o pid=,rss= -p " <> _pids, [:sync, :stdout] -> {:ok, [stdout: ["4242 204800\n"]]}
+      "ps -o pid=,pcpu= -p " <> _pids, [:sync, :stdout] -> {:ok, [stdout: ["4242 3.5\n"]]}
+    end)
+
+    start_server(name)
+
+    :ok = sample(name)
+
+    assert %Resources{sname: ^sname, cpu: 3.5, memory: 209_715_200} = Server.get(sname, name)
+  end
+
+  test "keeps a Python instance's CPU and memory with no node to connect to", %{name: name} do
+    sname = Catalog.create_sname("myelixir")
+
+    Deployer.MonitorMock
+    |> stub(:list, fn -> [sname] end)
+    |> stub(:state, fn ^sname ->
+      %Deployer.Monitor{sname: sname, status: :running, language: "python", os_pid: nil}
+    end)
+
+    stub_node(:none, fn -> 0 end)
+    stub_ps({:ok, [stdout: ["1111 2048\n"]]})
+
+    start_server(name)
+
+    :ok = sample(name)
+
+    # Not yet started far enough to have captured an OS pid, so there is nothing to read
+    assert Server.get(sname, name) == nil
   end
 
   test "returns nil with no server" do

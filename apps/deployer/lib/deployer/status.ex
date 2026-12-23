@@ -19,7 +19,8 @@ defmodule Deployer.Status do
           replicas: non_neg_integer(),
           deploy_rollback_timeout_ms: non_neg_integer(),
           deploy_schedule_interval_ms: non_neg_integer(),
-          otp: :connected | :not_connected,
+          # nil for a language with no OTP node to connect to in the first place
+          otp: :connected | :not_connected | nil,
           tls: %PublicKey{} | nil,
           last_deployment: :full_deployment | :hot_upgrade,
           status: :idle | :running | :starting | :pre_commands,

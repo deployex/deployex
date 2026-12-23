@@ -17,6 +17,7 @@ defmodule Deployer.Status.Application do
   alias Foundation.Catalog
   alias Foundation.Certificates.PublicKey
   alias Foundation.Common
+  alias Foundation.Language
 
   @update_apps_interval :timer.seconds(1)
   @apps_data_updated_topic "deployex::monitoring_app_updated"
@@ -374,16 +375,24 @@ defmodule Deployer.Status.Application do
       ports: ports
     } = monitor_state = Monitor.state(sname)
 
-    check_otp_monitored_app = fn
-      node, :running ->
-        case Deployer.HotUpgrade.connect(node) do
-          {:ok, _} -> :connected
-          _ -> :not_connected
-        end
+    # Not a BEAM node to begin with, so there is nothing to connect to and nothing to warn
+    # about: the dashboard's "cannot connect over OTP" is for a node DeployEx expected to
+    # reach and could not, not for a language with no node at all
+    check_otp_monitored_app =
+      if Language.adapter_for(language).otp_distribution_supported?() do
+        fn
+          node, :running ->
+            case Deployer.HotUpgrade.connect(node) do
+              {:ok, _} -> :connected
+              _ -> :not_connected
+            end
 
-      _node, _deployment ->
-        :not_connected
-    end
+          _node, _deployment ->
+            :not_connected
+        end
+      else
+        fn _node, _deployment -> nil end
+      end
 
     # A hot upgrade's pre_commands run while the instance runs, so it stays connected
     otp =
