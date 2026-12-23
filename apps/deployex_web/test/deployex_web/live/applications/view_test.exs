@@ -673,10 +673,12 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
     assert [%{urgent: []}] =
              View.apps([app([child(%{otp: :not_connected, status: :idle})])], %{}, @now)
 
-    # A running Python instance has otp: nil - there was never a node to reach, so this is
-    # not an OTP problem either, unlike a Beam instance DeployEx expected to connect to
-    assert [%{problems: [], urgent: []}] =
-             View.apps([app([child(%{otp: nil})], %{language: "python"})], %{}, @now)
+    # A running Python or Go instance has otp: nil - there was never a node to reach, so
+    # this is not an OTP problem either, unlike a Beam instance DeployEx expected to connect to
+    for language <- ["python", "go"] do
+      assert [%{problems: [], urgent: []}] =
+               View.apps([app([child(%{otp: nil})], %{language: language})], %{}, @now)
+    end
   end
 
   test "DeployEx has its own row, with its limits, the host memory and its certificate" do
@@ -750,9 +752,32 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
              View.apps([app([], %{language: "gleam"})], %{}, @now)
   end
 
-  test "a Python instance gets no shell" do
+  test "a Python or a Go instance gets no shell" do
     assert [%{language_name: "Python", instances: [%{shell: "No shell", shell?: false}]}] =
              View.apps([app([child(%{})], %{language: "python"})], %{}, @now)
+
+    assert [%{language_name: "Go", instances: [%{shell: "No shell", shell?: false}]}] =
+             View.apps([app([child(%{})], %{language: "go"})], %{}, @now)
+  end
+
+  test "a Python or a Go instance has no OTP distribution either - there is no node to ask" do
+    for language <- ["python", "go"] do
+      assert [%{instances: [%{otp_distribution?: false}]}] =
+               View.apps([app([child(%{})], %{language: language})], %{}, @now)
+    end
+
+    assert [%{instances: [%{otp_distribution?: true}]}] =
+             View.apps([app([child(%{})], %{language: "elixir"})], %{}, @now)
+  end
+
+  test "an instance is an OS process for Python or Go, but not for an unsupported language" do
+    for language <- ["python", "go"] do
+      assert [%{instances: [%{os_process?: true}]}] =
+               View.apps([app([child(%{})], %{language: language})], %{}, @now)
+    end
+
+    assert [%{instances: [%{os_process?: false}]}] =
+             View.apps([app([child(%{})], %{language: "rust"})], %{}, @now)
   end
 
   test "the host card shows the system with its architecture, and -- with no reading" do
@@ -827,9 +852,10 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
     assert render_component(&Tags.lang/1, name: "gleam", small: true) =~ "dx-lang-sm"
     assert render_component(&Tags.lang/1, name: "erlang", label: "Erlang") =~ ~s(role="img")
     assert render_component(&Tags.lang/1, name: "python") =~ "dx-lang-python"
+    assert render_component(&Tags.lang/1, name: "go") =~ "dx-lang-go"
   end
 
   test "a language with no icon of its own falls back to a generic one" do
-    assert render_component(&Tags.lang/1, name: "go") =~ "dx-lang-unknown"
+    assert render_component(&Tags.lang/1, name: "rust") =~ "dx-lang-unknown"
   end
 end

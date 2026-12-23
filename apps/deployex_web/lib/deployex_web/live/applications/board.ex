@@ -801,7 +801,7 @@ defmodule DeployexWeb.ApplicationsLive.Board do
             </div>
           </dl>
           <button
-            :if={@instance.node}
+            :if={@instance.node && @instance.otp_distribution?}
             id={"instance-#{@instance.sname}-distribution"}
             type="button"
             class="dx-dtoggle"
@@ -842,9 +842,25 @@ defmodule DeployexWeb.ApplicationsLive.Board do
             </div>
           </dl>
         </div>
-        <p :if={@instance.limits == []} class="dx-muted col-span-3 text-[0.8125rem]">
+        <p
+          :if={@instance.limits == [] and @instance.otp_distribution?}
+          class="dx-muted col-span-3 text-[0.8125rem]"
+        >
           No reading yet. The limits come from the instance's Observer Web metrics, so an app without
           observer_web shows none.
+        </p>
+        <p
+          :if={@instance.limits == [] and !@instance.otp_distribution? and @instance.os_process?}
+          class="dx-muted col-span-3 text-[0.8125rem]"
+        >
+          No limits: this process has no thresholds to watch. Its CPU and memory above come from the
+          OS process itself.
+        </p>
+        <p
+          :if={@instance.limits == [] and !@instance.otp_distribution? and !@instance.os_process?}
+          class="dx-muted col-span-3 text-[0.8125rem]"
+        >
+          No limits: DeployEx does not run this application, so it has no process to watch.
         </p>
         <div :for={limit <- @instance.limits} class="dx-lim">
           <div class="flex items-baseline justify-between gap-2">

@@ -158,6 +158,36 @@ defmodule Foundation.Language.AdaptersTest do
       refute script =~ "RELEASE_COOKIE"
     end
 
+    test "go: the binary is execed directly, with what the environment gives it" do
+      sname = "mygo-abc123"
+
+      assert Language.Go.start_command(state("go", sname), "/opt/app/bin/app", "start") ==
+               Enum.join(
+                 [
+                   @limit,
+                   @unset_deployex,
+                   @unset_erlang,
+                   "export GREETING='hello world' FLAG ",
+                   "export PORT='4000' ADMIN_PORT='4100' ",
+                   path_export(),
+                   ~s(exec "/opt/app/bin/app"),
+                   ""
+                 ],
+                 "\n"
+               )
+    end
+
+    test "go: a pre-command script gets no node name or cookie either - there is no release" do
+      state = state("go", "mygo-abc123")
+
+      script = Language.Go.start_command(state, "/opt/app/bin/app", "./migrate.sh")
+
+      assert String.ends_with?(script, "\n./migrate.sh\n")
+      refute script =~ "/opt/app/bin/app"
+      refute script =~ "RELEASE_NODE"
+      refute script =~ "RELEASE_COOKIE"
+    end
+
     test "an application with no env and no ports exports none" do
       state = %{state("erlang", "myerlang-abc123") | env: [], ports: []}
 
@@ -170,7 +200,7 @@ defmodule Foundation.Language.AdaptersTest do
           {"erlang", Language.Erlang},
           {"gleam", Language.Gleam},
           {"python", Language.Python},
-          {"go", Language.Unsupported}
+          {"go", Language.Go}
         ] do
       test "#{language}: a command that is not start runs as a plain script, with the same environment" do
         state = state(unquote(language), "my#{unquote(language)}-abc123")
@@ -198,7 +228,7 @@ defmodule Foundation.Language.AdaptersTest do
     end
 
     test "unsupported: a pre-command script gets no node name or cookie - DeployEx has no release to connect to" do
-      state = state("go", "mygo-abc123")
+      state = state("rust", "myrust-abc123")
 
       script = Language.Unsupported.start_command(state, "/opt/app/bin/app", "./migrate.sh")
 
@@ -207,11 +237,11 @@ defmodule Foundation.Language.AdaptersTest do
     end
 
     test "unsupported: \"start\" is still not run" do
-      state = state("go", "mygo-abc123")
+      state = state("rust", "myrust-abc123")
 
       assert capture_log(fn ->
                assert Language.Unsupported.start_command(state, "/opt/app/bin/app", "start") =~
-                        ~r/^echo "Running not supported for language: go, /
+                        ~r/^echo "Running not supported for language: rust, /
              end) =~ "command: start"
     end
   end
@@ -228,10 +258,12 @@ defmodule Foundation.Language.AdaptersTest do
       refute Language.Erlang.ready_from_boot_status?({:starting, :started})
     end
 
-    test "is never ready for python - it is not a BEAM node, whatever status is asked" do
-      refute Language.Python.ready_from_boot_status?({:started, :started})
-      refute Language.Python.ready_from_boot_status?({:starting, :started})
-      refute Language.Python.ready_from_boot_status?({:starting, :starting})
+    test "is never ready for python or go - neither is a BEAM node, whatever status is asked" do
+      for adapter <- [Language.Python, Language.Go] do
+        refute adapter.ready_from_boot_status?({:started, :started})
+        refute adapter.ready_from_boot_status?({:starting, :started})
+        refute adapter.ready_from_boot_status?({:starting, :starting})
+      end
     end
   end
 
@@ -247,6 +279,9 @@ defmodule Foundation.Language.AdaptersTest do
                "/srv/app/current/erlang-shipment"
 
       assert Language.Python.executable_path("/srv/app/current", "myapp") ==
+               "/srv/app/current/bin/myapp"
+
+      assert Language.Go.executable_path("/srv/app/current", "myapp") ==
                "/srv/app/current/bin/myapp"
     end
 
@@ -264,7 +299,7 @@ defmodule Foundation.Language.AdaptersTest do
     end
 
     test "is nothing for a language whose started process is the whole application" do
-      for adapter <- [Language.Unsupported, Language.Python] do
+      for adapter <- [Language.Unsupported, Language.Python, Language.Go] do
         assert adapter.leftover_process_pattern("myapp", "myapp-abc123") == nil
       end
     end
@@ -276,12 +311,19 @@ defmodule Foundation.Language.AdaptersTest do
     assert Language.Gleam.shell_kind() == :erlang_shell
     assert Language.Unsupported.shell_kind() == nil
     assert Language.Python.shell_kind() == nil
+    assert Language.Go.shell_kind() == nil
   end
 
   test "only an elixir node can run the readiness function of the YAML" do
     assert Language.Elixir.readiness_function_supported?()
 
-    for adapter <- [Language.Erlang, Language.Gleam, Language.Unsupported, Language.Python] do
+    for adapter <- [
+          Language.Erlang,
+          Language.Gleam,
+          Language.Unsupported,
+          Language.Python,
+          Language.Go
+        ] do
       refute adapter.readiness_function_supported?()
     end
   end
@@ -291,7 +333,7 @@ defmodule Foundation.Language.AdaptersTest do
       assert adapter.otp_distribution_supported?()
     end
 
-    for adapter <- [Language.Unsupported, Language.Python] do
+    for adapter <- [Language.Unsupported, Language.Python, Language.Go] do
       refute adapter.otp_distribution_supported?()
     end
   end
@@ -301,6 +343,7 @@ defmodule Foundation.Language.AdaptersTest do
     assert Language.Erlang.hot_upgrade_supported?()
     refute Language.Gleam.hot_upgrade_supported?()
     refute Language.Python.hot_upgrade_supported?()
+    refute Language.Go.hot_upgrade_supported?()
   end
 
   describe "the hot upgrade hooks of erlang" do
@@ -362,7 +405,13 @@ defmodule Foundation.Language.AdaptersTest do
   end
 
   test "the hooks of the other languages do nothing" do
-    for adapter <- [Language.Elixir, Language.Gleam, Language.Unsupported, Language.Python] do
+    for adapter <- [
+          Language.Elixir,
+          Language.Gleam,
+          Language.Unsupported,
+          Language.Python,
+          Language.Go
+        ] do
       assert :ok = adapter.prepare_release_path("myapp", "1.2.3", "/nonexistent")
       assert :ok = adapter.finalize_permanent_binary("myapp", "1.2.3", "/nonexistent")
     end
