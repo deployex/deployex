@@ -743,7 +743,7 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
   end
 
   test "an Erlang or Gleam instance gets the Erlang shell, and a status with no instance says so" do
-    assert [%{language_name: "Erlang", instances: [%{shell: "Erlang shell"}]}] =
+    assert [%{language_name: "Erlang", instances: [%{shell: "Erlang shell", shell?: true}]}] =
              View.apps([app([child(%{})], %{language: "erlang"})], %{}, @now)
 
     assert [%{language_name: "Gleam", sub: "no version", status: %{text: "0/0 running"}}] =
@@ -751,7 +751,7 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
   end
 
   test "a Python instance gets no shell" do
-    assert [%{language_name: "Python", instances: [%{shell: "No shell"}]}] =
+    assert [%{language_name: "Python", instances: [%{shell: "No shell", shell?: false}]}] =
              View.apps([app([child(%{})], %{language: "python"})], %{}, @now)
   end
 

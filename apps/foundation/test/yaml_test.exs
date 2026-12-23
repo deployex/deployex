@@ -49,6 +49,9 @@ defmodule Foundation.YamlTest do
   @yaml_shutdown "#{@file_paths}/deployex-shutdown.yaml"
   @yaml_shutdown_error "#{@file_paths}/deployex-shutdown-error.yaml"
   @yaml_crash_dump "#{@file_paths}/deployex-crash-dump.yaml"
+  @yaml_python "#{@file_paths}/deployex-python.yaml"
+  @yaml_python_readiness_otp "#{@file_paths}/deployex-python-readiness-otp.yaml"
+  @yaml_python_liveness_otp "#{@file_paths}/deployex-python-liveness-otp.yaml"
   @yaml_crash_dump_error "#{@file_paths}/deployex-crash-dump-error.yaml"
   @yaml_release_public_key "#{@file_paths}/deployex-release-public-key.yaml"
   @yaml_release_public_key_error "#{@file_paths}/deployex-release-public-key-error.yaml"
@@ -1056,6 +1059,62 @@ defmodule Foundation.YamlTest do
       ]) do
         assert_raise RuntimeError,
                      "crash_dump keep 0 not supported, expected a number, 1 or more",
+                     fn -> Yaml.load() end
+      end
+    end
+  end
+
+  describe "the probes of a language with no node" do
+    test "a python application with no readiness section gets the timeout check, and is told" do
+      with_mocks([
+        {System, [:passthrough], [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_python end]}
+      ]) do
+        log =
+          ExUnit.CaptureLog.capture_log(fn ->
+            {:ok, config} = Yaml.load()
+            send(self(), {:applications, config.applications})
+          end)
+
+        assert_received {:applications, [python, python_http, go]}
+
+        assert %Yaml.Readiness{type: :timeout} = python.readiness
+        assert python.liveness == nil
+
+        assert log =~ "mypython: no readiness configured, defaulting to a timeout check"
+        refute log =~ "mypython: no readiness configured, defaulting to an OTP boot check"
+
+        # What it was given is kept
+        assert %Yaml.Readiness{type: :http, port_key: "PORT", path: "/health"} =
+                 python_http.readiness
+
+        assert %Yaml.Liveness{type: :http} = python_http.liveness
+        refute log =~ "mypythonhttp: no readiness configured"
+
+        # A language with no adapter keeps the default it had: nothing is started for it
+        assert %Yaml.Readiness{type: :otp} = go.readiness
+      end
+    end
+
+    test "an otp readiness written for a python application is refused when the file loads" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_python_readiness_otp end]}
+      ]) do
+        assert_raise RuntimeError,
+                     ~s(readiness type "otp" not supported for language "python", ) <>
+                       "which has no node to ask: expected http or timeout",
+                     fn -> Yaml.load() end
+      end
+    end
+
+    test "an otp liveness written for a python application is refused when the file loads" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_python_liveness_otp end]}
+      ]) do
+        assert_raise RuntimeError,
+                     ~s(liveness type "otp" not supported for language "python", ) <>
+                       "which has no node to ask: expected http",
                      fn -> Yaml.load() end
       end
     end

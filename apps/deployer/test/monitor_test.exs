@@ -363,6 +363,72 @@ defmodule Deployer.MonitorTest do
       end)
     end
 
+    for {language, own_group?} <- [{"python", true}, {"elixir", false}] do
+      test "Running application - #{language} is #{if own_group?, do: "", else: "not "}started " <>
+             "in a process group of its own, from the root of its release",
+           %{elixir_name: name, elixir_sname: sname, ports: ports} do
+        language = unquote(language)
+        applications = Application.fetch_env!(:foundation, :applications)
+
+        on_exit(fn ->
+          Application.put_env(:foundation, :applications, applications)
+          Catalog.refresh_applications_cache()
+        end)
+
+        # The language of an application is read from the catalog
+        Application.put_env(
+          :foundation,
+          :applications,
+          Enum.map(applications, fn
+            %{name: ^name} = application -> %{application | language: language}
+            application -> application
+          end)
+        )
+
+        Catalog.refresh_applications_cache()
+        FixtureFiles.create_bin_files(sname)
+        test_pid_process = self()
+
+        Deployer.StatusMock
+        |> stub(:current_version_map, fn ^sname ->
+          %Catalog.Version{version: "1.0.0", name: name, sname: sname}
+        end)
+
+        Host.CommanderMock
+        |> stub(:run_link, fn _command, options ->
+          send(test_pid_process, {:started, options})
+          {:ok, test_pid_process, 123_456}
+        end)
+        |> stub(:run, fn _command, _options -> {:ok, test_pid_process} end)
+        |> stub(:stop, fn _pid -> :ok end)
+
+        capture_log(fn ->
+          assert {:ok, _pid} =
+                   MonitorApp.start_service(%Service{
+                     name: name,
+                     sname: sname,
+                     language: language,
+                     ports: ports,
+                     readiness: %Readiness{type: :timeout, min_ready_ms: 10}
+                   })
+
+          assert_receive {:started, options}, 1_000
+
+          # What a plain OS process starts is stopped with it, and it finds its files from
+          # the root of its release. A Beam release is started as it always was
+          group = [{:group, 0}, :kill_group, {:cd, to_charlist(Catalog.current_path(sname))}]
+
+          if unquote(own_group?) do
+            assert Enum.all?(group, &(&1 in options))
+          else
+            refute Enum.any?(group, &(&1 in options))
+          end
+
+          assert :ok = MonitorApp.stop_service(name, sname)
+        end)
+      end
+    end
+
     test "Running application - no executable path - gleam", %{
       gleam_name: name,
       gleam_sname: sname,

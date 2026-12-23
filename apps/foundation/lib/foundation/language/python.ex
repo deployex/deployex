@@ -8,10 +8,20 @@ defmodule Foundation.Language.Python do
   so stdout reaches the log file and the dashboard's Logs page as the application writes
   it, not buffered behind a pipe the way a Python process defaults to.
 
-  A Python app configures its readiness and liveness as `:http` or `:timeout`: there is no
-  node for DeployEx to ask `:init.get_status/0` of, so `:otp` with no `function:` is never
-  ready, and `readiness_function_supported?/0` is `false` since a `readiness.function` needs
-  the same OTP distribution a Python node does not have.
+  A release that needs packages brings a virtual environment with them, as `venv` at its
+  root: its `venv/bin/python3` is run when it is there, and the `python3` of the host
+  otherwise. The packages are then the ones of the release and not the ones of the host,
+  and two versions of an application can need different ones.
+
+  The application is started in a process group of its own, from the root of its release,
+  and what it starts is stopped with it and counted in its CPU and memory, see
+  `Deployer.Monitor.Application` and `Deployer.Resources.OsProcess`.
+
+  A Python app has `:http` or `:timeout` as its readiness, and `:http` as its liveness:
+  there is no node for DeployEx to ask `:init.get_status/0` of. With no readiness section
+  it is `:timeout`, and an `:otp` one is refused when the YAML is loaded, see
+  `Foundation.Yaml`. `readiness_function_supported?/0` is `false` since a
+  `readiness.function` needs the same OTP distribution a Python process does not have.
   """
   @behaviour Foundation.Language.Adapter
 
@@ -22,8 +32,15 @@ defmodule Foundation.Language.Python do
 
   @impl true
   def start_command(state, executable_path, "start") do
+    # bin/<name> is one level below the root of the release
+    venv_python =
+      executable_path |> Path.dirname() |> Path.dirname() |> Path.join("venv/bin/python3")
+
     """
     #{Common.environment(state)}
+    if [ -x "#{venv_python}" ]; then
+      exec "#{venv_python}" -u "#{executable_path}"
+    fi
     exec python3 -u "#{executable_path}"
     """
   end

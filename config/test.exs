@@ -165,3 +165,7 @@ config :deployex_web, DeployexWeb.Oban, check_timeout: 300
 # events they assert on themselves, so this default poller has nothing to add, only a race
 # to lose on an unlucky run.
 config :telemetry_poller, default: false
+
+# The OS sampler of an instance with no node reads /proc where there is one. The tests name
+# pids that may be real processes of the machine that runs them: they read no file of them
+config :deployer, proc_path: "/tmp/var/lib/deployex/no-proc"

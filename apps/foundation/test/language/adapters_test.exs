@@ -136,6 +136,10 @@ defmodule Foundation.Language.AdaptersTest do
                    "export GREETING='hello world' FLAG ",
                    "export PORT='4000' ADMIN_PORT='4100' ",
                    path_export(),
+                   # The interpreter the release brings, with its packages, when it has one
+                   ~s(if [ -x "/opt/app/venv/bin/python3" ]; then),
+                   ~s(  exec "/opt/app/venv/bin/python3" -u "/opt/app/bin/app"),
+                   "fi",
                    ~s(exec python3 -u "/opt/app/bin/app"),
                    ""
                  ],

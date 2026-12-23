@@ -80,4 +80,14 @@ defmodule DeployexWeb.InstancesTest do
     assert Instances.shell_label("python") == "No shell"
     assert Instances.shell_label(nil) == "No shell"
   end
+
+  test "shell?/1 says whether a shell, and an Observer Web page, open on a language at all" do
+    assert Instances.shell?("deployex")
+    assert Instances.shell?("elixir")
+    assert Instances.shell?("erlang")
+    assert Instances.shell?("gleam")
+    refute Instances.shell?("python")
+    refute Instances.shell?("go")
+    refute Instances.shell?(nil)
+  end
 end

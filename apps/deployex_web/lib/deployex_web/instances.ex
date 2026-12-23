@@ -68,6 +68,14 @@ defmodule DeployexWeb.Instances do
   end
 
   @doc """
+  Whether a shell opens on a language at all. One with no node has none, and no Observer
+  Web page either.
+  """
+  @spec shell?(String.t() | nil) :: boolean()
+  def shell?("deployex"), do: true
+  def shell?(language), do: Language.adapter_for(language).shell_kind() != nil
+
+  @doc """
   The label of the button that opens that shell: "IEx shell", "Erlang shell" or "No shell".
   """
   @spec shell_label(String.t() | nil) :: String.t()

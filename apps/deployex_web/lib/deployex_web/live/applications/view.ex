@@ -177,6 +177,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
       deploy: child.last_deployment,
       up: up_text(child.uptime),
       shell: DeployexWeb.Instances.shell_label(language),
+      shell?: DeployexWeb.Instances.shell?(language),
       limits: limits,
       warnings: warnings,
       last_crash_at: child.last_crash_at,

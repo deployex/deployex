@@ -208,10 +208,10 @@ defmodule Deployer.ResourcesTest do
     assert Server.get(other, name) == nil
   end
 
-  test "samples the CPU and memory of a Python instance straight from its OS process", %{
-    name: name
-  } do
+  test "samples a Python instance from the OS: the process DeployEx started and its children",
+       %{name: name} do
     sname = Catalog.create_sname("myelixir")
+    test_pid = self()
 
     Deployer.MonitorMock
     |> stub(:list, fn -> [sname] end)
@@ -223,16 +223,70 @@ defmodule Deployer.ResourcesTest do
     # anything - its OS pid was already known from when the process started
     stub_node(:none, fn -> 0 end)
 
+    # 4242 is what DeployEx started, 4243 and 4244 are its workers, 9000 is another process.
+    # Between the two samples the tree uses 3 more seconds of CPU
     stub(Host.CommanderMock, :run, fn
-      "ps -o pid=,rss= -p " <> _pids, [:sync, :stdout] -> {:ok, [stdout: ["4242 204800\n"]]}
-      "ps -o pid=,pcpu= -p " <> _pids, [:sync, :stdout] -> {:ok, [stdout: ["4242 3.5\n"]]}
+      "ps -o pid=,rss= -p " <> _pids, [:sync, :stdout] ->
+        {:ok, [stdout: ["1 1024\n"]]}
+
+      "ps -eo pid=,ppid=,rss=,cputime=", [:sync, :stdout] ->
+        send(test_pid, :listed)
+        worker_time = if Process.get(:listed), do: "00:00:05", else: "00:00:02"
+        Process.put(:listed, true)
+
+        {:ok,
+         [
+           stdout: [
+             "4242 1 102400 00:00:01\n",
+             "4243 4242 51200 #{worker_time}\n",
+             "4244 4243 51200 00:00:00\n",
+             "9000 1 999999 00:10:00\n"
+           ]
+         ]}
+    end)
+
+    start_server(name)
+
+    :ok = sample(name)
+    assert_received :listed
+
+    # No share of the CPU before there are two samples to compare, as for a node
+    assert %Resources{sname: ^sname, cpu: nil, memory: 209_715_200} = Server.get(sname, name)
+
+    Process.sleep(20)
+    :ok = sample(name)
+
+    assert %Resources{cpu: cpu, cores: cores, memory: 209_715_200} = Server.get(sname, name)
+    # 3 seconds of CPU in a few tens of milliseconds: far above every core in use, which
+    # only says the difference between the samples is what is reported, in the unit of a
+    # node, a share of all the cores
+    assert cpu > 100.0 / cores
+  end
+
+  test "leaves out a Python instance whose process is gone", %{name: name} do
+    sname = Catalog.create_sname("myelixir")
+
+    Deployer.MonitorMock
+    |> stub(:list, fn -> [sname] end)
+    |> stub(:state, fn ^sname ->
+      %Deployer.Monitor{sname: sname, status: :running, language: "python", os_pid: 4242}
+    end)
+
+    stub_node(:none, fn -> 0 end)
+
+    stub(Host.CommanderMock, :run, fn
+      "ps -o pid=,rss= -p " <> _pids, [:sync, :stdout] ->
+        {:ok, [stdout: ["1 1024\n"]]}
+
+      "ps -eo pid=,ppid=,rss=,cputime=", [:sync, :stdout] ->
+        {:ok, [stdout: ["1 0 10 00:00:00\n"]]}
     end)
 
     start_server(name)
 
     :ok = sample(name)
 
-    assert %Resources{sname: ^sname, cpu: 3.5, memory: 209_715_200} = Server.get(sname, name)
+    assert Server.get(sname, name) == nil
   end
 
   test "keeps a Python instance's CPU and memory with no node to connect to", %{name: name} do
