@@ -167,7 +167,7 @@ Since OTP distribution is heavily used between the DeployEx and Monitored Applic
 
 | DeployEx version                                                          | <img src="https://img.shields.io/badge/OTP-28-green.svg"/> | <img src="https://img.shields.io/badge/OTP-29-green.svg"/> |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
-| :soon: [**1.1.1**](https://github.com/deployex/deployex/releases/tag/1.1.1)   | **28.5.0.8**                                               | **29.2**                                                   |
+| :soon: [**1.2.0**](https://github.com/deployex/deployex/releases/tag/1.2.0)   | **28.5.0.8**                                               | **29.2**                                                   |
 | [**1.1.0**](https://github.com/deployex/deployex/releases/tag/1.1.0)   | **28.5.0.8**                                               | **29.2**                                                   |
 | [**1.0.1**](https://github.com/deployex/deployex/releases/tag/1.0.1)   | **28.5.0.8**                                               | **29.2**                                                   |
 | [**1.0.0**](https://github.com/deployex/deployex/releases/tag/1.0.0)   | **28.5.0.8**                                               | **29.1.2**                                                 |
@@ -399,13 +399,16 @@ Within the secrets, the following key-value pairs are required:
 
 ## 🏠 Local Development & Application Setup
 
-Learn how to run DeployEx locally and configure your application for mTLS, hot upgrades, and metrics:
+Learn how to run DeployEx locally and configure your application for mTLS, hot upgrades, and metrics - both of the former are OTP distribution features, so they do not apply to the Go, Rust and Python guides below:
 
 - [Elixir Application - No Ecto](guides/docs/local-elixir/README.md)
 - [Elixir Application - With Ecto](guides/docs/local-elixir-ecto/README.md)
 - [Elixir Umbrella Application - No Ecto](guides/docs/local-elixir-umbrella/README.md)
 - [Gleam Application](guides/docs/local-gleam/README.md)
 - [Erlang Application](guides/docs/local-erlang/README.md)
+- [Go Application](guides/docs/local-go/README.md)
+- [Rust Application](guides/docs/local-rust/README.md)
+- [Python Application](guides/docs/local-python/README.md)
 - [DeployEx in a container, with HAProxy in front](guides/docs/docker/README.md)
 
 ### Recommended Supporting Repositories
