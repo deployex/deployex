@@ -180,6 +180,7 @@ defmodule DeployexWeb.ApplicationsLive.View do
       shell: DeployexWeb.Instances.shell_label(language),
       shell?: DeployexWeb.Instances.shell?(language),
       otp_distribution?: Language.adapter_for(language).otp_distribution_supported?(),
+      os_process?: Language.supported?(language),
       limits: limits,
       warnings: warnings,
       last_crash_at: child.last_crash_at,

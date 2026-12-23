@@ -361,6 +361,22 @@ defmodule DeployexWeb.Applications.IndexTest do
   end
 
   @tag :capture_log
+  test "an unsupported language has no OS process either, so it says so instead", %{conn: conn} do
+    stub_monitoring([
+      FixtureStatus.application(%{name: "myrustapp", language: "rust", otp: nil})
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    view |> element("#app-myrustapp-toggle") |> render_click()
+    html = view |> element("#instance-myrustapp-abc123-limits") |> render_click()
+    refute has_element?(view, "#instance-myrustapp-abc123-distribution")
+    refute html =~ "OTP distribution"
+    refute html =~ "this process has no thresholds to watch"
+    assert html =~ "DeployEx does not run this application"
+  end
+
+  @tag :capture_log
   test "an instance's details read no distribution until its section opens", %{conn: conn} do
     test_pid = self()
 

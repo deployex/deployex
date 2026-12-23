@@ -770,6 +770,16 @@ defmodule DeployexWeb.ApplicationsLive.ViewTest do
              View.apps([app([child(%{})], %{language: "elixir"})], %{}, @now)
   end
 
+  test "an instance is an OS process for Python or Go, but not for an unsupported language" do
+    for language <- ["python", "go"] do
+      assert [%{instances: [%{os_process?: true}]}] =
+               View.apps([app([child(%{})], %{language: language})], %{}, @now)
+    end
+
+    assert [%{instances: [%{os_process?: false}]}] =
+             View.apps([app([child(%{})], %{language: "rust"})], %{}, @now)
+  end
+
   test "the host card shows the system with its architecture, and -- with no reading" do
     assert %{system: "macOS 15.7.4 · " <> _, icon: "macos", up: "3 days"} =
              View.host(%Host.Info{host: "macOS", description: "15.7.4", uptime: "3 days"})

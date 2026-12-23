@@ -850,11 +850,17 @@ defmodule DeployexWeb.ApplicationsLive.Board do
           observer_web shows none.
         </p>
         <p
-          :if={@instance.limits == [] and !@instance.otp_distribution?}
+          :if={@instance.limits == [] and !@instance.otp_distribution? and @instance.os_process?}
           class="dx-muted col-span-3 text-[0.8125rem]"
         >
           No limits: this process has no thresholds to watch. Its CPU and memory above come from the
           OS process itself.
+        </p>
+        <p
+          :if={@instance.limits == [] and !@instance.otp_distribution? and !@instance.os_process?}
+          class="dx-muted col-span-3 text-[0.8125rem]"
+        >
+          No limits: DeployEx does not run this application, so it has no process to watch.
         </p>
         <div :for={limit <- @instance.limits} class="dx-lim">
           <div class="flex items-baseline justify-between gap-2">
