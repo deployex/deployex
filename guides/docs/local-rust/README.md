@@ -177,25 +177,21 @@ node.
 > A node that forces TLS distribution (`-proto_dist inet_tls`, see "Enhancing OTP Distribution
 > Security with mTLS" in [Elixir Application - No Ecto](../local-elixir/README.md)) cannot be
 > joined by a `non_beam_distribution_env: true` process that only speaks plain-TCP distribution.
-> DeployEx's own node does this unconditionally in a built release (Docker, and the AWS/GCP/Azure
+> DeployEx's own node does this by default in a built release (Docker, and the AWS/GCP/Azure
 > installers) - not when run from source, as in this guide. Two ways out, both with a real cost:
 >
 > 1. Make the non-BEAM process speak TLS distribution too. Not available today: `erl_dist` and
 >    the other crates implementing the Erlang distribution protocol only speak plain-TCP, with
 >    no TLS handshake. Whoever writes or picks the crate would have to add it.
-> 2. Disable mTLS for the whole deployment, not just this one connection. `rel/env.sh.eex` forces
->    it with no config flag to opt out, but an entrypoint overriding the image's own can strip
->    that block out of the built release's `env.sh` before the real entrypoint runs, for example:
->    `sed -i '/^test -f \/tmp\/inet_tls\.conf/,/^export ELIXIR_ERL_OPTIONS=/d' /opt/deployex/releases/*/env.sh`.
->    Every monitored BEAM app's own `env.sh` follows DeployEx's lead automatically (each turns
->    TLS distribution on only when it finds the certificate file DeployEx's boot would otherwise
->    have written), so this one change is enough for the whole deployment - and that is exactly
->    its cost: every BEAM-to-BEAM distribution connection in that deployment loses TLS too, not
->    only the non-BEAM one this was done for. It is also not a DeployEx feature: this `sed`
->    pattern matches the exact text `rel/env.sh.eex` generates today, which is free to change
->    release to release with no compatibility guarantee for a script written against it from the
->    outside - treat it as something to re-verify after any DeployEx version bump, not a
->    permanent fix.
+> 2. Disable mTLS for the whole deployment, not just this one connection: set
+>    `DEPLOYEX_OTP_TLS_ENABLED=false` (Docker, or an `otp_tls_enabled: false` key in the
+>    AWS/GCP/Azure installer's YAML config - see the env var reference in
+>    [README.md](../../../README.md)). Every monitored BEAM app's own `env.sh` follows
+>    DeployEx's lead automatically (each turns TLS distribution on only when it finds the
+>    certificate file DeployEx's boot would otherwise have written), so this one change is
+>    enough for the whole deployment - and that is exactly its cost: every BEAM-to-BEAM
+>    distribution connection in that deployment loses TLS too, not only the non-BEAM one this
+>    was done for.
 
 > [!ATTENTION]
 > This check's `Node.connect/1` makes DeployEx's own node a peer of the process, alongside

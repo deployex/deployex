@@ -281,6 +281,7 @@ DeployEx application typically requires a few environment variables to be define
 | **DEPLOYEX_API_TOKENS**            | ci:read:9f86...0f00a08           | aws, gcp or env secrets | Optional, the [agent API](guides/docs/agent-api/README.md) token entries |
 | **DEPLOYEX_CONFIG_YAML_PATH**      | /home/ubuntu/deployex.yaml       |         system ENV      | Yaml configuration for Deployex and Monitored application |
 | **DEPLOYEX_OTP_TLS_CERT_PATH**     | /usr/local/share/ca-certificates |         system ENV      | If using mTLS, the certificate PATH is needed             |
+| **DEPLOYEX_OTP_TLS_ENABLED**       | false                             |         system ENV      | Optional, default true (every other value enables it). `false` drops mTLS for every BEAM-to-BEAM OTP distribution connection DeployEx makes, for a monitored non-BEAM app whose language has no TLS-capable distribution to match |
 
 Once DeployEx runs, it fetches the configuration from the YAML file described in the session [YAML Management](guides/docs/yaml/README.md).
 
