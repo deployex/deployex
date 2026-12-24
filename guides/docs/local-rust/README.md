@@ -175,3 +175,13 @@ any other node's cluster, which is entirely between the process and that other n
 > installers) - not when run from source, as in this guide - so a Rust crate without TLS support
 > can join a BEAM peer's cluster during local development, but not inside a real deployment
 > unless that crate also implements the TLS handshake `erl_dist` and similar crates do not ship.
+
+> [!ATTENTION]
+> This check's `Node.connect/1` makes DeployEx's own node a peer of the process, alongside
+> whatever else connects to it (an orchestrator application, for instance). A process that
+> assumes only one peer ever connects - sharing a single outgoing-message channel across every
+> connection instead of giving each its own - can misroute a reply: another connection's task
+> can win the race to dequeue it and send it out on the wrong socket, which the receiving node
+> then silently drops, since plain `send` has no multi-hop routing. The caller sees this as a
+> timeout, with nothing on the process side to explain why. Give every connection its own
+> outgoing channel, and route each reply through the connection that sent the request.
