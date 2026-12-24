@@ -375,11 +375,16 @@ defmodule Deployer.Status.Application do
       ports: ports
     } = monitor_state = Monitor.state(sname)
 
-    # Not a BEAM node to begin with, so there is nothing to connect to and nothing to warn
-    # about: the dashboard's "cannot connect over OTP" is for a node DeployEx expected to
-    # reach and could not, not for a language with no node at all
+    # A language with no node at all has nothing to connect to and nothing to warn about:
+    # the dashboard's "cannot connect over OTP" is for a node DeployEx expected to reach and
+    # could not. non_beam_distribution_env: true is the exception - it hands a non-BEAM
+    # process the same cookie and node name a BEAM one would get, precisely so it can join
+    # OTP distribution on its own, so there is something to connect to after all. Only the
+    # connection itself is checked, with the same Node.connect/1 as for a BEAM node: nothing
+    # here calls into the process over RPC, since a non-BEAM node has nothing to answer it
     check_otp_monitored_app =
-      if Language.adapter_for(language).otp_distribution_supported?() do
+      if Language.adapter_for(language).otp_distribution_supported?() or
+           monitor_state.non_beam_distribution_env do
         fn
           node, :running ->
             case Deployer.HotUpgrade.connect(node) do
