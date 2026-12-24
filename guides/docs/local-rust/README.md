@@ -159,7 +159,10 @@ a BEAM release. With DeployEx running on short names, the default, `RELEASE_NODE
 short name - the BEAM gets the host part from its own `-sname` flag, which a Rust binary has no
 equivalent of, so the binary has to append `@<host>` itself (for example via `hostname -s`)
 before parsing it as a node name and starting distribution with a crate such as
-[`erl_dist`](https://crates.io/crates/erl_dist). With `DEPLOYEX_NODE_HOST` set, DeployEx runs on
+[`erl_dist`](https://crates.io/crates/erl_dist) - see the
+[rust-elixir-cluster](https://github.com/deployex/rust-elixir-cluster) demo for a worked
+example, joining the cluster and exchanging messages with an Elixir node. With
+`DEPLOYEX_NODE_HOST` set, DeployEx runs on
 long names instead, and `RELEASE_NODE` already comes as `name@host` (also `RELEASE_DISTRIBUTION`
 is then set to `name`) - the binary must not append a host of its own in that case. This is for
 a language with no BEAM node of its own: setting it for elixir, erlang or gleam is refused when
@@ -194,6 +197,11 @@ node.
 >    TLS needs a small translation layer on the handshake messages specifically, not just a
 >    TLS-wrapped socket - the message channel used after the handshake already reads and writes
 >    a 4-byte prefix on both transports and needs no such translation.
+>    [`erl_dist_tls`](https://github.com/deployex/rust-elixir-cluster/tree/main/rust_agent/erl_dist_tls)
+>    is a working implementation of this translation layer for `erl_dist`, shared by the two
+>    agents in the [rust-elixir-cluster](https://github.com/deployex/rust-elixir-cluster) demo -
+>    see its own "Mutual TLS" section for how to point either agent at the same certificate, key
+>    and CA a DeployEx deployment generates.
 > 2. Disable mTLS for the whole deployment, not just this one connection: set
 >    `DEPLOYEX_OTP_TLS_ENABLED=false` (Docker, or an `otp_tls_enabled: false` key in the
 >    AWS/GCP/Azure installer's YAML config - see the env var reference in
