@@ -61,6 +61,8 @@ defmodule Deployer.Monitor.Application do
        liveness: Map.get(service, :liveness, nil),
        # Map.get for the same reason, a start argument without a secrets key
        secrets: Map.get(service, :secrets),
+       # Map.get for the same reason, a start argument without a distribution_env key
+       distribution_env: Map.get(service, :distribution_env, false),
        retry_delay_pre_commands: service.retry_delay_pre_commands,
        name: service.name,
        sname: service.sname,

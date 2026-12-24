@@ -246,7 +246,16 @@ applications:
   - name: "myphoenixapp"               # App name (Elixir app name format)
     language: "elixir"                 # App language: elixir, erlang, gleam, python, go or rust (default: elixir)
     replicas: 2                        # Number of replicas (default: 3)
-    
+
+    # OTP distribution env (optional, default: false). For a non-BEAM language only (rust, go,
+    # python): when true, DeployEx exports RELEASE_COOKIE and RELEASE_NODE to the process the
+    # same way it does for a BEAM release, so the process can join the cluster on its own, as a
+    # hidden node, and exchange messages with the BEAM applications DeployEx also runs. This is
+    # unrelated to whether DeployEx itself can reach the app over OTP distribution (otp
+    # readiness/liveness, hot upgrade) - those stay unavailable for a non-BEAM language either
+    # way. See Foundation.Language.Rust.
+    distribution_env: false
+
     # Deployment Configuration (optional with defaults)
     deploy_rollback_timeout_ms: 600000 # Max deployment time before rollback, and max time for hot upgrade pre-commands to start and to run (default: 600000)
     deploy_schedule_interval_ms: 5000  # Check for new deployments interval (default: 5000)

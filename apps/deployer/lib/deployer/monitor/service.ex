@@ -14,7 +14,8 @@ defmodule Deployer.Monitor.Service do
           readiness: Readiness.t(),
           liveness: Liveness.t() | nil,
           secrets: Foundation.Yaml.Secrets.t() | nil,
-          retry_delay_pre_commands: non_neg_integer()
+          retry_delay_pre_commands: non_neg_integer(),
+          distribution_env: boolean()
         }
 
   @derive Jason.Encoder
@@ -27,5 +28,6 @@ defmodule Deployer.Monitor.Service do
             readiness: %Readiness{},
             liveness: nil,
             secrets: nil,
-            retry_delay_pre_commands: :timer.seconds(1)
+            retry_delay_pre_commands: :timer.seconds(1),
+            distribution_env: false
 end

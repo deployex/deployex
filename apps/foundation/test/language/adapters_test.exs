@@ -218,6 +218,39 @@ defmodule Foundation.Language.AdaptersTest do
       refute script =~ "RELEASE_COOKIE"
     end
 
+    test "rust: distribution_env: true exports RELEASE_NODE/RELEASE_COOKIE like a BEAM release" do
+      sname = "myrust-abc123"
+      state = Map.put(state("rust", sname), :distribution_env, true)
+
+      assert Language.Rust.start_command(state, "/opt/app/bin/app", "start") ==
+               Enum.join(
+                 [
+                   @limit,
+                   @unset_deployex,
+                   @unset_erlang,
+                   cookie_export(),
+                   "export GREETING='hello world' FLAG ",
+                   "export PORT='4000' ADMIN_PORT='4100' ",
+                   path_export(),
+                   Common.release_node_env(sname),
+                   ~s(exec "/opt/app/bin/app"),
+                   ""
+                 ],
+                 "\n"
+               )
+    end
+
+    test "rust: distribution_env: true also applies to a pre-command script" do
+      sname = "myrust-abc123"
+      state = Map.put(state("rust", sname), :distribution_env, true)
+
+      script = Language.Rust.start_command(state, "/opt/app/bin/app", "./migrate.sh")
+
+      assert script =~ cookie_export()
+      assert script =~ Common.release_node_env(sname)
+      assert String.ends_with?(script, "\n./migrate.sh\n")
+    end
+
     test "an application with no env and no ports exports none" do
       state = %{state("erlang", "myerlang-abc123") | env: [], ports: []}
 

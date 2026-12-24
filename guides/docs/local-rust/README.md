@@ -142,3 +142,36 @@ A Rust process has no OTP node for DeployEx to ask about its boot status, so `ot
 
 > [!ATTENTION]
 > `readiness: "http"` and `liveness: "http"` cannot be set from `config/dev.exs` the way the rest of this app's config is: they need a real `%Foundation.Yaml.Readiness{}`/`%Foundation.Yaml.Liveness{}` struct, which `config/dev.exs` cannot build - it is loaded before `foundation` itself is compiled, so the struct's module is not there yet. A production release gets these from the YAML file instead, parsed at runtime after DeployEx has booted, long after that ordering problem is gone - see the `readiness`/`liveness` section of [YAML Configuration](../yaml/README.md). `config/dev.exs` stays on the `timeout` default for every non-Elixir language for this reason.
+
+## 7. Joining OTP distribution (`distribution_env`)
+
+A Rust process never joins OTP distribution on DeployEx's side - `otp` readiness, `otp`
+liveness and hot upgrade stay unavailable for it regardless of this setting, see
+[Foundation.Language.Rust](../../../apps/foundation/lib/foundation/language/rust.ex). But the
+process is free to join the cluster on its own terms, as a hidden node, to exchange
+application-level messages with the BEAM applications DeployEx also runs - the same cluster a
+Rustler-based NIF would share, without sharing its VM.
+
+Set `distribution_env: true` on the application (in the YAML file, see the
+[YAML Configuration](../yaml/README.md) guide, or as a key in the `config/dev.exs` map above)
+and DeployEx exports `RELEASE_COOKIE` and `RELEASE_NODE` to the process the same way it does for
+a BEAM release. `RELEASE_NODE` is a bare short name - the BEAM gets the host part from its own
+`-sname` flag, which a Rust binary has no equivalent of, so the binary has to append `@<host>`
+itself (for example via `hostname -s`) before parsing it as a node name and starting
+distribution with a crate such as [`erl_dist`](https://crates.io/crates/erl_dist).
+
+With `distribution_env: true` set, the Applications page shows the same "OTP connected"/"OTP
+not connected" indicator next to the instance a BEAM application gets, using a plain
+`Node.connect/1` - nothing calls into the process over RPC, since it has no OTP application to
+answer one. This is a connectivity check only: it says whether DeployEx itself can still reach
+the node by the name and cookie it handed the process, not whether the process went on to join
+any other node's cluster, which is entirely between the process and that other node.
+
+> [!ATTENTION]
+> A node that forces TLS distribution (`-proto_dist inet_tls`, see "Enhancing OTP Distribution
+> Security with mTLS" in [Elixir Application - No Ecto](../local-elixir/README.md)) cannot be
+> joined by a `distribution_env: true` process that only speaks plain-TCP distribution. DeployEx's
+> own node does this unconditionally in a built release (Docker, and the AWS/GCP/Azure
+> installers) - not when run from source, as in this guide - so a Rust crate without TLS support
+> can join a BEAM peer's cluster during local development, but not inside a real deployment
+> unless that crate also implements the TLS handshake `erl_dist` and similar crates do not ship.

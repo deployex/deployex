@@ -359,6 +359,14 @@ defmodule Foundation.Yaml do
   defmodule Application do
     @moduledoc """
     Provides structure to define Application feature
+
+    `distribution_env` is unrelated to `otp_distribution_supported?/0` on the application's
+    `Foundation.Language.Adapter`: that flag is about DeployEx's own use of OTP distribution
+    against the application (readiness, RPC, hot upgrade) and stays `false` for a language
+    with no BEAM node. `distribution_env` only asks the adapter to export the same
+    `RELEASE_COOKIE`/`RELEASE_NODE` a BEAM release gets, as plain env vars, for an
+    application that wants to join the cluster itself - see `Foundation.Language.Rust` for
+    where it is actually read.
     """
 
     defstruct [
@@ -377,7 +385,8 @@ defmodule Foundation.Yaml do
       readiness: %Foundation.Yaml.Readiness{},
       crash_dump: %Foundation.Yaml.CrashDump{},
       liveness: nil,
-      oban: nil
+      oban: nil,
+      distribution_env: false
     ]
 
     @type t :: %__MODULE__{
@@ -396,7 +405,8 @@ defmodule Foundation.Yaml do
             crash_dump: Foundation.Yaml.CrashDump.t(),
             liveness: Foundation.Yaml.Liveness.t() | nil,
             oban: Foundation.Yaml.Oban.t() | nil,
-            release_public_key: [binary()] | nil
+            release_public_key: [binary()] | nil,
+            distribution_env: boolean()
           }
   end
 
@@ -982,9 +992,12 @@ defmodule Foundation.Yaml do
         |> check_probe_port("liveness", data)
         |> check_otp_probe("liveness", data["language"] || @default_language),
       oban: parse_oban(data["oban"]),
-      release_public_key: parse_release_public_key(data["release_public_key"])
+      release_public_key: parse_release_public_key(data["release_public_key"]),
+      distribution_env: parse_distribution_env(data["distribution_env"])
     }
   end
+
+  defp parse_distribution_env(value), do: value == true
 
   # Gates release signature/checksum verification for this application - absent, every
   # download of this application's current.json and release tarball is trusted exactly as

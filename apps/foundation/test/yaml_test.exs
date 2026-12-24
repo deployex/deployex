@@ -56,6 +56,7 @@ defmodule Foundation.YamlTest do
   @yaml_go_liveness_otp "#{@file_paths}/deployex-go-liveness-otp.yaml"
   @yaml_rust_readiness_otp "#{@file_paths}/deployex-rust-readiness-otp.yaml"
   @yaml_rust_liveness_otp "#{@file_paths}/deployex-rust-liveness-otp.yaml"
+  @yaml_rust_distribution_env "#{@file_paths}/deployex-rust-distribution-env.yaml"
   @yaml_crash_dump_error "#{@file_paths}/deployex-crash-dump-error.yaml"
   @yaml_release_public_key "#{@file_paths}/deployex-release-public-key.yaml"
   @yaml_release_public_key_error "#{@file_paths}/deployex-release-public-key-error.yaml"
@@ -1125,6 +1126,21 @@ defmodule Foundation.YamlTest do
                      ~s(liveness type "otp" not supported for language "python", ) <>
                        "which has no node to ask: expected http",
                      fn -> Yaml.load() end
+      end
+    end
+
+    test "distribution_env defaults to false and is opt-in per application" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_rust_distribution_env end]}
+      ]) do
+        {:ok, config} = Yaml.load()
+
+        assert [clustered, plain] = config.applications
+        assert clustered.name == "myrustclustered"
+        assert clustered.distribution_env == true
+        assert plain.name == "myrustplain"
+        assert plain.distribution_env == false
       end
     end
 
