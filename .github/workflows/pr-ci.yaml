@@ -167,6 +167,7 @@ jobs:
           done
 
       - name: Setup BEAM
+        id: beam
         uses: erlef/setup-beam@v1
         with:
           version-file: .tool-versions
@@ -211,10 +212,10 @@ jobs:
         uses: actions/cache@v6
         id: plt_cache
         with:
-          key: plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}-${{ hashFiles('**/*.ex') }}
+          # The PLT covers dependencies and OTP, not this project's own modules, so it only
+          # needs to be rebuilt when the toolchain or mix.lock changes, not on every commit.
+          key: plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}
           restore-keys: |
-            plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}-${{ hashFiles('**/*.ex') }}
-            plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}-
             plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
             plt-${{ steps.beam.outputs.otp-version }}-
           path: priv/plts
