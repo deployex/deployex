@@ -180,9 +180,20 @@ node.
 > DeployEx's own node does this by default in a built release (Docker, and the AWS/GCP/Azure
 > installers) - not when run from source, as in this guide. Two ways out, both with a real cost:
 >
-> 1. Make the non-BEAM process speak TLS distribution too. Not available today: `erl_dist` and
->    the other crates implementing the Erlang distribution protocol only speak plain-TCP, with
->    no TLS handshake. Whoever writes or picks the crate would have to add it.
+> 1. Make the non-BEAM process speak TLS distribution too. `erl_dist` and the other crates
+>    implementing the Erlang distribution protocol speak plain-TCP, with no TLS handshake, so
+>    whoever writes or picks the crate has to add it: wrap the TCP stream in mutual TLS, using
+>    the same certificate, key and CA DeployEx itself is configured with
+>    (`DEPLOYEX_OTP_TLS_CERT_PATH`, or the cert/key/CA files named in `inet_tls.conf`), and
+>    verify the peer against that same CA. One detail `inet_tls_dist` does differently from
+>    plain-TCP distribution: its socket stays in `{packet, 4}` mode (a 4-byte length prefix) for
+>    the whole connection, handshake messages included, while `inet_tcp_dist`'s listening socket
+>    starts in `{packet, 2}` and only switches to `{packet, 4}` once the handshake has already
+>    finished (`dist_util:connection/1`'s `f_setopts_pre_nodeup`). A crate's handshake code
+>    written against plain-TCP framing expects the 2-byte prefix throughout, so running it over
+>    TLS needs a small translation layer on the handshake messages specifically, not just a
+>    TLS-wrapped socket - the message channel used after the handshake already reads and writes
+>    a 4-byte prefix on both transports and needs no such translation.
 > 2. Disable mTLS for the whole deployment, not just this one connection: set
 >    `DEPLOYEX_OTP_TLS_ENABLED=false` (Docker, or an `otp_tls_enabled: false` key in the
 >    AWS/GCP/Azure installer's YAML config - see the env var reference in
