@@ -7,6 +7,15 @@ defmodule Foundation.Language.Rust do
   own env, ports and PATH, and nothing else - no `RELEASE_NODE`/`RELEASE_COOKIE`, since
   there is no release or node to name.
 
+  Unless the YAML sets `non_beam_distribution_env: true` for this application - then `RELEASE_NODE`
+  and `RELEASE_COOKIE` are exported exactly as the Elixir, Erlang and Gleam adapters export
+  them, as plain env vars the Rust binary can read if it wants to dial into DeployEx's own
+  cluster on its own (e.g. with a crate implementing the distribution handshake). This is
+  unrelated to `otp_distribution_supported?/0`, which stays `false`: DeployEx itself still
+  never calls `:init.get_status/0` or RPCs into this process, it only hands the application
+  the same two values a BEAM release would already have, in case the application chooses to
+  use them for its own, unrelated connection to the cluster.
+
   The application is started in a process group of its own, from the root of its release,
   and what it starts is stopped with it and counted in its CPU and memory, see
   `Deployer.Monitor.Application` and `Deployer.Resources.OsProcess` - the same as Python
@@ -20,10 +29,24 @@ defmodule Foundation.Language.Rust do
   """
   @behaviour Foundation.Language.Adapter
 
+  alias Foundation.Common, as: FoundationCommon
   alias Foundation.Language.Common
 
   @impl true
   def executable_path(release_path, name), do: "#{release_path}/bin/#{name}"
+
+  @impl true
+  def start_command(
+        %{non_beam_distribution_env: true, sname: sname} = state,
+        executable_path,
+        "start"
+      ) do
+    """
+    #{Common.environment(state, [Common.release_cookie_export()])}
+    #{FoundationCommon.release_node_env(sname)}
+    exec "#{executable_path}"
+    """
+  end
 
   @impl true
   def start_command(state, executable_path, "start") do
@@ -34,7 +57,22 @@ defmodule Foundation.Language.Rust do
   end
 
   # Any other command (a pre-command) is just an OS-level script, the same as Python and
-  # Go: a Rust process has no OTP node for it to connect to either
+  # Go, and gets the same RELEASE_COOKIE/RELEASE_NODE as "start" when non_beam_distribution_env
+  # is set - a pre-command that dials into the cluster needs them too
+  @impl true
+  def start_command(
+        %{non_beam_distribution_env: true, sname: sname} = state,
+        _executable_path,
+        command
+      ) do
+    """
+    #{Common.environment(state, [Common.release_cookie_export()])}
+    #{FoundationCommon.release_node_env(sname)}
+    #{command}
+    """
+  end
+
+  # Without non_beam_distribution_env, a pre-command has no OTP node to connect to either
   @impl true
   def start_command(state, _executable_path, command) do
     """
@@ -61,6 +99,10 @@ defmodule Foundation.Language.Rust do
   # A Rust process never joins OTP distribution - there is no node to connect to
   @impl true
   def otp_distribution_supported?, do: false
+
+  # start_command/3 reads non_beam_distribution_env to export RELEASE_COOKIE/RELEASE_NODE
+  @impl true
+  def non_beam_distribution_env_supported?, do: true
 
   @impl true
   def hot_upgrade_supported?, do: false

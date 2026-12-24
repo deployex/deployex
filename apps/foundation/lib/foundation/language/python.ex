@@ -76,6 +76,10 @@ defmodule Foundation.Language.Python do
   @impl true
   def otp_distribution_supported?, do: false
 
+  # start_command/3 does not read non_beam_distribution_env yet
+  @impl true
+  def non_beam_distribution_env_supported?, do: false
+
   @impl true
   def hot_upgrade_supported?, do: false
 

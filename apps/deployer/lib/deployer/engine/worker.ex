@@ -41,7 +41,8 @@ defmodule Deployer.Engine.Worker do
           readiness: Foundation.Yaml.Readiness.t(),
           liveness: Foundation.Yaml.Liveness.t() | nil,
           secrets: Foundation.Yaml.Secrets.t() | nil,
-          pending_pre_commands: map() | nil
+          pending_pre_commands: map() | nil,
+          non_beam_distribution_env: boolean()
         }
 
   defstruct replicas: 1,
@@ -58,6 +59,7 @@ defmodule Deployer.Engine.Worker do
             deploy_schedule_interval_ms: 0,
             readiness: %Foundation.Yaml.Readiness{},
             liveness: nil,
+            non_beam_distribution_env: false,
             secrets: nil,
             pending_pre_commands: nil,
             release_verification_error: nil
@@ -886,7 +888,8 @@ defmodule Deployer.Engine.Worker do
           env: env,
           readiness: state.readiness,
           liveness: state.liveness,
-          secrets: state.secrets
+          secrets: state.secrets,
+          non_beam_distribution_env: state.non_beam_distribution_env
         })
 
       # A monitor that already runs the app does not report it running again, so a rollback
@@ -961,7 +964,8 @@ defmodule Deployer.Engine.Worker do
       env: state.env,
       readiness: state.readiness,
       liveness: state.liveness,
-      secrets: state.secrets
+      secrets: state.secrets,
+      non_beam_distribution_env: state.non_beam_distribution_env
     })
   end
 
@@ -1567,7 +1571,8 @@ defmodule Deployer.Engine.Worker do
         env: env,
         readiness: state.readiness,
         liveness: state.liveness,
-        secrets: state.secrets
+        secrets: state.secrets,
+        non_beam_distribution_env: state.non_beam_distribution_env
       })
     end)
 

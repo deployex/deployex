@@ -142,3 +142,67 @@ A Rust process has no OTP node for DeployEx to ask about its boot status, so `ot
 
 > [!ATTENTION]
 > `readiness: "http"` and `liveness: "http"` cannot be set from `config/dev.exs` the way the rest of this app's config is: they need a real `%Foundation.Yaml.Readiness{}`/`%Foundation.Yaml.Liveness{}` struct, which `config/dev.exs` cannot build - it is loaded before `foundation` itself is compiled, so the struct's module is not there yet. A production release gets these from the YAML file instead, parsed at runtime after DeployEx has booted, long after that ordering problem is gone - see the `readiness`/`liveness` section of [YAML Configuration](../yaml/README.md). `config/dev.exs` stays on the `timeout` default for every non-Elixir language for this reason.
+
+## 7. Joining OTP distribution (`non_beam_distribution_env`)
+
+A Rust process never joins OTP distribution on DeployEx's side - `otp` readiness, `otp`
+liveness and hot upgrade stay unavailable for it regardless of this setting, see
+[Foundation.Language.Rust](../../../apps/foundation/lib/foundation/language/rust.ex). But the
+process is free to join the cluster on its own terms, as a hidden node, to exchange
+application-level messages with the BEAM applications DeployEx also runs - the same cluster a
+Rustler-based NIF would share, without sharing its VM.
+
+Set `non_beam_distribution_env: true` on the application (in the YAML file, see the
+[YAML Configuration](../yaml/README.md) guide, or as a key in the `config/dev.exs` map above)
+and DeployEx exports `RELEASE_COOKIE` and `RELEASE_NODE` to the process the same way it does for
+a BEAM release. With DeployEx running on short names, the default, `RELEASE_NODE` is a bare
+short name - the BEAM gets the host part from its own `-sname` flag, which a Rust binary has no
+equivalent of, so the binary has to append `@<host>` itself (for example via `hostname -s`)
+before parsing it as a node name and starting distribution with a crate such as
+[`erl_dist`](https://crates.io/crates/erl_dist). With `DEPLOYEX_NODE_HOST` set, DeployEx runs on
+long names instead, and `RELEASE_NODE` already comes as `name@host` (also `RELEASE_DISTRIBUTION`
+is then set to `name`) - the binary must not append a host of its own in that case. This is for
+a language with no BEAM node of its own: setting it for elixir, erlang or gleam is refused when
+the YAML loads, since those already get `RELEASE_COOKIE`/`RELEASE_NODE` unconditionally.
+
+With `non_beam_distribution_env: true` set, the Applications page shows the same "OTP
+connected"/"OTP not connected" indicator next to the instance a BEAM application gets, using a
+plain `Node.connect/1` - nothing calls into the process over RPC, since it has no OTP
+application to answer one. This is a connectivity check only: it says whether DeployEx itself
+can still reach the node by the name and cookie it handed the process, not whether the process
+went on to join any other node's cluster, which is entirely between the process and that other
+node.
+
+> [!ATTENTION]
+> A node that forces TLS distribution (`-proto_dist inet_tls`, see "Enhancing OTP Distribution
+> Security with mTLS" in [Elixir Application - No Ecto](../local-elixir/README.md)) cannot be
+> joined by a `non_beam_distribution_env: true` process that only speaks plain-TCP distribution.
+> DeployEx's own node does this unconditionally in a built release (Docker, and the AWS/GCP/Azure
+> installers) - not when run from source, as in this guide. Two ways out, both with a real cost:
+>
+> 1. Make the non-BEAM process speak TLS distribution too. Not available today: `erl_dist` and
+>    the other crates implementing the Erlang distribution protocol only speak plain-TCP, with
+>    no TLS handshake. Whoever writes or picks the crate would have to add it.
+> 2. Disable mTLS for the whole deployment, not just this one connection. `rel/env.sh.eex` forces
+>    it with no config flag to opt out, but an entrypoint overriding the image's own can strip
+>    that block out of the built release's `env.sh` before the real entrypoint runs, for example:
+>    `sed -i '/^test -f \/tmp\/inet_tls\.conf/,/^export ELIXIR_ERL_OPTIONS=/d' /opt/deployex/releases/*/env.sh`.
+>    Every monitored BEAM app's own `env.sh` follows DeployEx's lead automatically (each turns
+>    TLS distribution on only when it finds the certificate file DeployEx's boot would otherwise
+>    have written), so this one change is enough for the whole deployment - and that is exactly
+>    its cost: every BEAM-to-BEAM distribution connection in that deployment loses TLS too, not
+>    only the non-BEAM one this was done for. It is also not a DeployEx feature: this `sed`
+>    pattern matches the exact text `rel/env.sh.eex` generates today, which is free to change
+>    release to release with no compatibility guarantee for a script written against it from the
+>    outside - treat it as something to re-verify after any DeployEx version bump, not a
+>    permanent fix.
+
+> [!ATTENTION]
+> This check's `Node.connect/1` makes DeployEx's own node a peer of the process, alongside
+> whatever else connects to it (an orchestrator application, for instance). A process that
+> assumes only one peer ever connects - sharing a single outgoing-message channel across every
+> connection instead of giving each its own - can misroute a reply: another connection's task
+> can win the race to dequeue it and send it out on the wrong socket, which the receiving node
+> then silently drops, since plain `send` has no multi-hop routing. The caller sees this as a
+> timeout, with nothing on the process side to explain why. Give every connection its own
+> outgoing channel, and route each reply through the connection that sent the request.

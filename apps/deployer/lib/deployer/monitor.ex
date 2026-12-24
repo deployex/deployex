@@ -44,7 +44,8 @@ defmodule Deployer.Monitor do
           secrets: Foundation.Yaml.Secrets.t() | nil,
           retry_delay_pre_commands: integer(),
           pre_commands_run: map() | nil,
-          reported_pre_commands: [String.t()]
+          reported_pre_commands: [String.t()],
+          non_beam_distribution_env: boolean()
         }
 
   defstruct current_pid: nil,
@@ -70,7 +71,8 @@ defmodule Deployer.Monitor do
             secrets: nil,
             retry_delay_pre_commands: nil,
             pre_commands_run: nil,
-            reported_pre_commands: []
+            reported_pre_commands: [],
+            non_beam_distribution_env: false
 
   ### ==========================================================================
   ### Callback function implementation

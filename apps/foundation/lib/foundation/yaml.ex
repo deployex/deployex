@@ -359,6 +359,16 @@ defmodule Foundation.Yaml do
   defmodule Application do
     @moduledoc """
     Provides structure to define Application feature
+
+    `non_beam_distribution_env` is unrelated to `otp_distribution_supported?/0` on the
+    application's `Foundation.Language.Adapter`: that flag is about DeployEx's own use of
+    OTP distribution against the application (readiness, RPC, hot upgrade) and stays
+    `false` for a language with no BEAM node. `non_beam_distribution_env` only asks the
+    adapter to export the same `RELEASE_COOKIE`/`RELEASE_NODE` a BEAM release gets, as
+    plain env vars, for an application that wants to join the cluster itself - see
+    `Foundation.Language.Rust` for where it is actually read. Rejected at load time for a
+    language that already has a BEAM node of its own (elixir, erlang, gleam), which gets
+    those env vars unconditionally and reads neither - see `check_non_beam_distribution_env/2`.
     """
 
     defstruct [
@@ -377,7 +387,8 @@ defmodule Foundation.Yaml do
       readiness: %Foundation.Yaml.Readiness{},
       crash_dump: %Foundation.Yaml.CrashDump{},
       liveness: nil,
-      oban: nil
+      oban: nil,
+      non_beam_distribution_env: false
     ]
 
     @type t :: %__MODULE__{
@@ -396,7 +407,8 @@ defmodule Foundation.Yaml do
             crash_dump: Foundation.Yaml.CrashDump.t(),
             liveness: Foundation.Yaml.Liveness.t() | nil,
             oban: Foundation.Yaml.Oban.t() | nil,
-            release_public_key: [binary()] | nil
+            release_public_key: [binary()] | nil,
+            non_beam_distribution_env: boolean()
           }
   end
 
@@ -982,9 +994,43 @@ defmodule Foundation.Yaml do
         |> check_probe_port("liveness", data)
         |> check_otp_probe("liveness", data["language"] || @default_language),
       oban: parse_oban(data["oban"]),
-      release_public_key: parse_release_public_key(data["release_public_key"])
+      release_public_key: parse_release_public_key(data["release_public_key"]),
+      non_beam_distribution_env: parse_non_beam_distribution_env(data)
     }
   end
+
+  defp parse_non_beam_distribution_env(data) do
+    data["non_beam_distribution_env"]
+    |> then(&(&1 == true))
+    |> check_non_beam_distribution_env(data["language"] || @default_language)
+  end
+
+  # Rejected at load time for a language that already has a BEAM node of its own: it would
+  # get RELEASE_COOKIE/RELEASE_NODE and join OTP distribution unconditionally either way, and
+  # none of elixir/erlang/gleam's start_command/3 clauses read this flag, so setting it would
+  # be silently accepted and then do nothing - the same kind of mistake check_otp_probe/3
+  # catches for readiness/liveness, just in the other direction. Also rejected for a non-BEAM
+  # language whose start_command/3 does not read the flag either (see
+  # Foundation.Language.Adapter.non_beam_distribution_env_supported?/0), for the same reason
+  defp check_non_beam_distribution_env(true, language) do
+    cond do
+      not Foundation.Language.supported?(language) ->
+        true
+
+      Foundation.Language.adapter_for(language).otp_distribution_supported?() ->
+        raise "non_beam_distribution_env not supported for language #{inspect(language)}, " <>
+                "which already joins OTP distribution on its own and gets RELEASE_COOKIE/" <>
+                "RELEASE_NODE unconditionally"
+
+      not Foundation.Language.adapter_for(language).non_beam_distribution_env_supported?() ->
+        raise "non_beam_distribution_env not supported for language #{inspect(language)} yet"
+
+      true ->
+        true
+    end
+  end
+
+  defp check_non_beam_distribution_env(value, _language), do: value
 
   # Gates release signature/checksum verification for this application - absent, every
   # download of this application's current.json and release tarball is trusted exactly as

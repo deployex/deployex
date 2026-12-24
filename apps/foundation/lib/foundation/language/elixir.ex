@@ -57,6 +57,11 @@ defmodule Foundation.Language.Elixir do
   @impl true
   def otp_distribution_supported?, do: true
 
+  # Elixir already joins OTP distribution on its own; non_beam_distribution_env is for a
+  # language with no BEAM node of its own
+  @impl true
+  def non_beam_distribution_env_supported?, do: false
+
   @impl true
   def hot_upgrade_supported?, do: true
 
