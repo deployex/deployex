@@ -750,7 +750,7 @@ fi
 if [ $operation == install ]; then
     if [[ -z $version ||
           -z $otp_version ||
-          ( $otp_tls_enabled == "true" && -z $otp_tls_certificates ) ||
+          ( $otp_tls_enabled != "false" && -z $otp_tls_certificates ) ||
           -z $os_target ]]; then
         echo "Error: Missing required parameters in config file"
         usage
