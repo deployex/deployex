@@ -57,6 +57,7 @@ defmodule Foundation.YamlTest do
   @yaml_rust_readiness_otp "#{@file_paths}/deployex-rust-readiness-otp.yaml"
   @yaml_rust_liveness_otp "#{@file_paths}/deployex-rust-liveness-otp.yaml"
   @yaml_rust_distribution_env "#{@file_paths}/deployex-rust-distribution-env.yaml"
+  @yaml_elixir_non_beam_distribution_env "#{@file_paths}/deployex-elixir-non-beam-distribution-env.yaml"
   @yaml_crash_dump_error "#{@file_paths}/deployex-crash-dump-error.yaml"
   @yaml_release_public_key "#{@file_paths}/deployex-release-public-key.yaml"
   @yaml_release_public_key_error "#{@file_paths}/deployex-release-public-key-error.yaml"
@@ -1129,7 +1130,7 @@ defmodule Foundation.YamlTest do
       end
     end
 
-    test "distribution_env defaults to false and is opt-in per application" do
+    test "non_beam_distribution_env defaults to false and is opt-in per application" do
       with_mocks([
         {System, [:passthrough],
          [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_rust_distribution_env end]}
@@ -1138,9 +1139,22 @@ defmodule Foundation.YamlTest do
 
         assert [clustered, plain] = config.applications
         assert clustered.name == "myrustclustered"
-        assert clustered.distribution_env == true
+        assert clustered.non_beam_distribution_env == true
         assert plain.name == "myrustplain"
-        assert plain.distribution_env == false
+        assert plain.non_beam_distribution_env == false
+      end
+    end
+
+    test "non_beam_distribution_env: true written for an elixir application is refused when the file loads" do
+      with_mocks([
+        {System, [:passthrough],
+         [get_env: fn "DEPLOYEX_CONFIG_YAML_PATH" -> @yaml_elixir_non_beam_distribution_env end]}
+      ]) do
+        assert_raise RuntimeError,
+                     ~s(non_beam_distribution_env not supported for language "elixir", ) <>
+                       "which already joins OTP distribution on its own and gets " <>
+                       "RELEASE_COOKIE/RELEASE_NODE unconditionally",
+                     fn -> Yaml.load() end
       end
     end
 

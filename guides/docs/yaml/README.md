@@ -253,8 +253,9 @@ applications:
     # hidden node, and exchange messages with the BEAM applications DeployEx also runs. This is
     # unrelated to whether DeployEx itself can reach the app over OTP distribution (otp
     # readiness/liveness, hot upgrade) - those stay unavailable for a non-BEAM language either
-    # way. See Foundation.Language.Rust.
-    distribution_env: false
+    # way. Refused when the file loads for a language that already has a BEAM node of its own
+    # (elixir, erlang, gleam). See Foundation.Language.Rust.
+    non_beam_distribution_env: false
 
     # Deployment Configuration (optional with defaults)
     deploy_rollback_timeout_ms: 600000 # Max deployment time before rollback, and max time for hot upgrade pre-commands to start and to run (default: 600000)

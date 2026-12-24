@@ -15,7 +15,7 @@ defmodule Deployer.Monitor.Service do
           liveness: Liveness.t() | nil,
           secrets: Foundation.Yaml.Secrets.t() | nil,
           retry_delay_pre_commands: non_neg_integer(),
-          distribution_env: boolean()
+          non_beam_distribution_env: boolean()
         }
 
   @derive Jason.Encoder
@@ -29,5 +29,5 @@ defmodule Deployer.Monitor.Service do
             liveness: nil,
             secrets: nil,
             retry_delay_pre_commands: :timer.seconds(1),
-            distribution_env: false
+            non_beam_distribution_env: false
 end

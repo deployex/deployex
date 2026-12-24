@@ -7,7 +7,7 @@ defmodule Foundation.Language.Rust do
   own env, ports and PATH, and nothing else - no `RELEASE_NODE`/`RELEASE_COOKIE`, since
   there is no release or node to name.
 
-  Unless the YAML sets `distribution_env: true` for this application - then `RELEASE_NODE`
+  Unless the YAML sets `non_beam_distribution_env: true` for this application - then `RELEASE_NODE`
   and `RELEASE_COOKIE` are exported exactly as the Elixir, Erlang and Gleam adapters export
   them, as plain env vars the Rust binary can read if it wants to dial into DeployEx's own
   cluster on its own (e.g. with a crate implementing the distribution handshake). This is
@@ -36,7 +36,11 @@ defmodule Foundation.Language.Rust do
   def executable_path(release_path, name), do: "#{release_path}/bin/#{name}"
 
   @impl true
-  def start_command(%{distribution_env: true, sname: sname} = state, executable_path, "start") do
+  def start_command(
+        %{non_beam_distribution_env: true, sname: sname} = state,
+        executable_path,
+        "start"
+      ) do
     """
     #{Common.environment(state, [Common.release_cookie_export()])}
     #{FoundationCommon.release_node_env(sname)}
@@ -55,7 +59,11 @@ defmodule Foundation.Language.Rust do
   # Any other command (a pre-command) is just an OS-level script, the same as Python and
   # Go: a Rust process has no OTP node for it to connect to either
   @impl true
-  def start_command(%{distribution_env: true, sname: sname} = state, _executable_path, command) do
+  def start_command(
+        %{non_beam_distribution_env: true, sname: sname} = state,
+        _executable_path,
+        command
+      ) do
     """
     #{Common.environment(state, [Common.release_cookie_export()])}
     #{FoundationCommon.release_node_env(sname)}

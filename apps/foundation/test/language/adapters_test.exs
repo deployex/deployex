@@ -218,9 +218,9 @@ defmodule Foundation.Language.AdaptersTest do
       refute script =~ "RELEASE_COOKIE"
     end
 
-    test "rust: distribution_env: true exports RELEASE_NODE/RELEASE_COOKIE like a BEAM release" do
+    test "rust: non_beam_distribution_env: true exports RELEASE_NODE/RELEASE_COOKIE like a BEAM release" do
       sname = "myrust-abc123"
-      state = Map.put(state("rust", sname), :distribution_env, true)
+      state = Map.put(state("rust", sname), :non_beam_distribution_env, true)
 
       assert Language.Rust.start_command(state, "/opt/app/bin/app", "start") ==
                Enum.join(
@@ -240,9 +240,9 @@ defmodule Foundation.Language.AdaptersTest do
                )
     end
 
-    test "rust: distribution_env: true also applies to a pre-command script" do
+    test "rust: non_beam_distribution_env: true also applies to a pre-command script" do
       sname = "myrust-abc123"
-      state = Map.put(state("rust", sname), :distribution_env, true)
+      state = Map.put(state("rust", sname), :non_beam_distribution_env, true)
 
       script = Language.Rust.start_command(state, "/opt/app/bin/app", "./migrate.sh")
 

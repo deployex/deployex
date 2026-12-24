@@ -452,7 +452,7 @@ defmodule Deployer.Status.ApplicationTest do
            )
   end
 
-  test "update monitoring apps checks OTP connectivity for a language with no node when distribution_env is set",
+  test "update monitoring apps checks OTP connectivity for a language with no node when non_beam_distribution_env is set",
        %{sname_1: sname_1, name_1: name_1} do
     applications = Application.fetch_env!(:foundation, :applications)
 
@@ -481,14 +481,14 @@ defmodule Deployer.Status.ApplicationTest do
         crash_restart_count: 0,
         force_restart_count: 0,
         start_time: nil,
-        distribution_env: true
+        non_beam_distribution_env: true
       }
     end)
     |> expect(:list, 1, fn -> [sname_1] end)
 
-    # distribution_env: true hands a Rust process the same cookie and node name a BEAM one
-    # would get, so there is something to connect to even though the language has no node
-    # of its own - only the connection itself is checked, never an RPC into it
+    # non_beam_distribution_env: true hands a Rust process the same cookie and node name a
+    # BEAM one would get, so there is something to connect to even though the language has
+    # no node of its own - only the connection itself is checked, never an RPC into it
     Deployer.HotUpgradeMock
     |> expect(:connect, 1, fn _node -> {:ok, :connected} end)
 
