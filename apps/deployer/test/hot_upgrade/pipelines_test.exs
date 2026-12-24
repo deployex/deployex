@@ -256,6 +256,7 @@ defmodule Deployer.HotUpgrade.PipelinesTest do
       assert Process.whereis(:owned_pipeline) == pipeline
     end
 
+    @tag :slow
     test "do not wait for a supervisor that does not answer" do
       supervisor = start_supervised_pipelines!([:orders_pipeline])
       :sys.suspend(supervisor)
