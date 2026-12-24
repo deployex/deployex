@@ -164,6 +164,7 @@ remove_deployex() {
 install_deployex() {
     local yaml_file=$(realpath "${1}")
     local otp_tls_certificates="${2}"
+    local otp_tls_enabled="${3}"
 
 DEPLOYEX_SYSTEMD_FILE="
   [Unit]
@@ -180,6 +181,7 @@ DEPLOYEX_SYSTEMD_FILE="
   Environment=TERM=xterm-256color
   Environment=DEPLOYEX_CONFIG_YAML_PATH=${yaml_file}
   Environment=DEPLOYEX_OTP_TLS_CERT_PATH=${otp_tls_certificates}
+  Environment=DEPLOYEX_OTP_TLS_ENABLED=${otp_tls_enabled}
   Environment=ERL_CRASH_DUMP=${DEPLOYEX_VAR_LIB}/crash_dumps/deployex.dump
   ExecStart=${DEPLOYEX_OPT_DIR}/bin/deployex start
   StandardOutput=append:${DEPLOYEX_LOG_PATH}/deployex-stdout.log
@@ -681,6 +683,7 @@ fi
 version=$(yq '.version' $config_file | tr -d '"')
 otp_version=$(yq '.otp_version' $config_file | tr -d '"')
 otp_tls_certificates=$(yq '.otp_tls_certificates' $config_file | tr -d '"')
+otp_tls_enabled=$(yq '.otp_tls_enabled' $config_file | tr -d '"')
 os_target=$(yq '.os_target' $config_file | tr -d '"')
 aws_region=$(yq '.aws_region' $config_file | tr -d '"')
 install_path=$(yq '.install_path' $config_file | tr -d '"')
@@ -713,6 +716,12 @@ else
     DEPLOYEX_MONITORED_APP_LOG_PATH=${monitored_app_log_path}
 fi
 
+# Enabled unless the config file says otherwise: mTLS for DeployEx's own OTP distribution,
+# and so otp_tls_certificates stays required below
+if [[ -z $otp_tls_enabled || $otp_tls_enabled == "null" ]]; then
+    otp_tls_enabled="true"
+fi
+
 if [[ -n $set_version ]]; then
     version=$set_version
 fi
@@ -739,15 +748,15 @@ fi
 
 # Check if all required parameters are provided based on the operation
 if [ $operation == install ]; then
-    if [[ -z $version || 
+    if [[ -z $version ||
           -z $otp_version ||
-          -z $otp_tls_certificates ||
+          ( $otp_tls_enabled == "true" && -z $otp_tls_certificates ) ||
           -z $os_target ]]; then
         echo "Error: Missing required parameters in config file"
         usage
     fi
     remove_deployex
-    install_deployex $config_file $otp_tls_certificates
+    install_deployex $config_file $otp_tls_certificates $otp_tls_enabled
     update_deployex $os_target $otp_version $base_release
 elif [ $operation == update ]; then
     if [[ -z $version || -z $os_target || -z $otp_version ]]; then

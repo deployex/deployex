@@ -9,6 +9,12 @@ google_credentials: "/home/ubuntu/gcp-config.json"
 version: "1.2.0"
 otp_version: 28
 otp_tls_certificates: "/usr/local/share/ca-certificates"
+# otp_tls_enabled: false  # Optional, default true (every install requires otp_tls_certificates
+#                         # above unless this is set). Disabling drops TLS for every
+#                         # BEAM-to-BEAM OTP distribution connection in this deployment, not
+#                         # only the one it is usually done for: a non-BEAM monitored app
+#                         # joining distribution on its own, whose language has no
+#                         # TLS-capable implementation to match (see Foundation.Language.Rust).
 os_target: "ubuntu-24.04"
 releases_retention: 2
 metrics_retention_time_ms: 3600000

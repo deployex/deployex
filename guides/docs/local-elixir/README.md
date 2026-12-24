@@ -370,4 +370,15 @@ ELIXIR_ERL_OPTIONS="-proto_dist inet_tls -ssl_dist_optfile /tmp/inet_tls.conf -s
 After making these changes, create and publish a new version `0.1.3` for `myphoenixapp` and run the DeployEx with the command from item 5. After deployment, you should see in the dashboard that mTLS is `Supported` and both instances are `Connected`.
 
 > [!ATTENTION]
+> This is the from-source version of step 3/5: setting `ELIXIR_ERL_OPTIONS` by hand on the
+> command line. A built release (Docker, or an AWS/GCP/Azure install) does not read that
+> variable from the shell - `rel/env.sh.eex` sets it unconditionally instead, forcing mTLS on
+> by default. `DEPLOYEX_OTP_TLS_ENABLED` (default `true`) is the built-release equivalent of
+> this step: set it to `false` to turn mTLS off deployment-wide, which also drops it for a
+> monitored BEAM app that follows DeployEx's lead the way step 4 shows. That is a real cost,
+> not a convenience switch - it exists for a monitored non-BEAM app whose language has no
+> TLS-capable OTP distribution implementation to match, see
+> [Rust Application](../local-rust/README.md).
+
+> [!ATTENTION]
 > Ensure that the cookie is properly set
