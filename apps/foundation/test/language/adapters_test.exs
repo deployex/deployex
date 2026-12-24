@@ -407,6 +407,21 @@ defmodule Foundation.Language.AdaptersTest do
     end
   end
 
+  test "only rust's start_command/3 reads non_beam_distribution_env" do
+    assert Language.Rust.non_beam_distribution_env_supported?()
+
+    for adapter <- [
+          Language.Unsupported,
+          Language.Elixir,
+          Language.Erlang,
+          Language.Gleam,
+          Language.Python,
+          Language.Go
+        ] do
+      refute adapter.non_beam_distribution_env_supported?()
+    end
+  end
+
   test "only elixir and erlang hot upgrade" do
     assert Language.Elixir.hot_upgrade_supported?()
     assert Language.Erlang.hot_upgrade_supported?()

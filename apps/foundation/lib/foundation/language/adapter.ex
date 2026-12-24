@@ -76,6 +76,16 @@ defmodule Foundation.Language.Adapter do
   @callback otp_distribution_supported?() :: boolean()
 
   @doc """
+  Whether `start_command/3` reads a `non_beam_distribution_env: true` on the YAML and, when
+  it is set, exports `RELEASE_COOKIE`/`RELEASE_NODE` for this language to join the cluster on
+  its own terms. `false` for a language whose `start_command/3` ignores the flag either way:
+  a BEAM one (already covered by `otp_distribution_supported?/0`), or a non-BEAM one that has
+  not implemented it yet. `Foundation.Yaml` rejects the flag at load time unless this is `true`,
+  so it is never silently accepted and then does nothing.
+  """
+  @callback non_beam_distribution_env_supported?() :: boolean()
+
+  @doc """
   Whether this language can ever hot-upgrade. `false` sends every deploy through
   `:full_deployment` instead, the same as a release with no `.appup`/`jellyfish.json`.
   """

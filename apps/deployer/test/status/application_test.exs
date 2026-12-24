@@ -452,7 +452,8 @@ defmodule Deployer.Status.ApplicationTest do
            )
   end
 
-  test "update monitoring apps checks OTP connectivity for a language with no node when non_beam_distribution_env is set",
+  test "update monitoring apps checks OTP connectivity for a language with no node when " <>
+         "non_beam_distribution_env is set",
        %{sname_1: sname_1, name_1: name_1} do
     applications = Application.fetch_env!(:foundation, :applications)
 

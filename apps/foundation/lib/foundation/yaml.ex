@@ -1009,15 +1009,24 @@ defmodule Foundation.Yaml do
   # get RELEASE_COOKIE/RELEASE_NODE and join OTP distribution unconditionally either way, and
   # none of elixir/erlang/gleam's start_command/3 clauses read this flag, so setting it would
   # be silently accepted and then do nothing - the same kind of mistake check_otp_probe/3
-  # catches for readiness/liveness, just in the other direction
+  # catches for readiness/liveness, just in the other direction. Also rejected for a non-BEAM
+  # language whose start_command/3 does not read the flag either (see
+  # Foundation.Language.Adapter.non_beam_distribution_env_supported?/0), for the same reason
   defp check_non_beam_distribution_env(true, language) do
-    if Foundation.Language.supported?(language) and
-         Foundation.Language.adapter_for(language).otp_distribution_supported?() do
-      raise "non_beam_distribution_env not supported for language #{inspect(language)}, " <>
-              "which already joins OTP distribution on its own and gets RELEASE_COOKIE/" <>
-              "RELEASE_NODE unconditionally"
-    else
-      true
+    cond do
+      not Foundation.Language.supported?(language) ->
+        true
+
+      Foundation.Language.adapter_for(language).otp_distribution_supported?() ->
+        raise "non_beam_distribution_env not supported for language #{inspect(language)}, " <>
+                "which already joins OTP distribution on its own and gets RELEASE_COOKIE/" <>
+                "RELEASE_NODE unconditionally"
+
+      not Foundation.Language.adapter_for(language).non_beam_distribution_env_supported?() ->
+        raise "non_beam_distribution_env not supported for language #{inspect(language)} yet"
+
+      true ->
+        true
     end
   end
 

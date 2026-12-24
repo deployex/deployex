@@ -155,11 +155,14 @@ Rustler-based NIF would share, without sharing its VM.
 Set `non_beam_distribution_env: true` on the application (in the YAML file, see the
 [YAML Configuration](../yaml/README.md) guide, or as a key in the `config/dev.exs` map above)
 and DeployEx exports `RELEASE_COOKIE` and `RELEASE_NODE` to the process the same way it does for
-a BEAM release. `RELEASE_NODE` is a bare short name - the BEAM gets the host part from its own
-`-sname` flag, which a Rust binary has no equivalent of, so the binary has to append `@<host>`
-itself (for example via `hostname -s`) before parsing it as a node name and starting
-distribution with a crate such as [`erl_dist`](https://crates.io/crates/erl_dist). This is for a
-language with no BEAM node of its own: setting it for elixir, erlang or gleam is refused when
+a BEAM release. With DeployEx running on short names, the default, `RELEASE_NODE` is a bare
+short name - the BEAM gets the host part from its own `-sname` flag, which a Rust binary has no
+equivalent of, so the binary has to append `@<host>` itself (for example via `hostname -s`)
+before parsing it as a node name and starting distribution with a crate such as
+[`erl_dist`](https://crates.io/crates/erl_dist). With `DEPLOYEX_NODE_HOST` set, DeployEx runs on
+long names instead, and `RELEASE_NODE` already comes as `name@host` (also `RELEASE_DISTRIBUTION`
+is then set to `name`) - the binary must not append a host of its own in that case. This is for
+a language with no BEAM node of its own: setting it for elixir, erlang or gleam is refused when
 the YAML loads, since those already get `RELEASE_COOKIE`/`RELEASE_NODE` unconditionally.
 
 With `non_beam_distribution_env: true` set, the Applications page shows the same "OTP

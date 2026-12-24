@@ -57,7 +57,8 @@ defmodule Foundation.Language.Rust do
   end
 
   # Any other command (a pre-command) is just an OS-level script, the same as Python and
-  # Go: a Rust process has no OTP node for it to connect to either
+  # Go, and gets the same RELEASE_COOKIE/RELEASE_NODE as "start" when non_beam_distribution_env
+  # is set - a pre-command that dials into the cluster needs them too
   @impl true
   def start_command(
         %{non_beam_distribution_env: true, sname: sname} = state,
@@ -71,6 +72,7 @@ defmodule Foundation.Language.Rust do
     """
   end
 
+  # Without non_beam_distribution_env, a pre-command has no OTP node to connect to either
   @impl true
   def start_command(state, _executable_path, command) do
     """
@@ -97,6 +99,10 @@ defmodule Foundation.Language.Rust do
   # A Rust process never joins OTP distribution - there is no node to connect to
   @impl true
   def otp_distribution_supported?, do: false
+
+  # start_command/3 reads non_beam_distribution_env to export RELEASE_COOKIE/RELEASE_NODE
+  @impl true
+  def non_beam_distribution_env_supported?, do: true
 
   @impl true
   def hot_upgrade_supported?, do: false
