@@ -4,7 +4,7 @@
 # upgrade refuses a release whose bundled ERTS version differs from the one this image runs,
 # even a patch release of the same OTP line, see .github/workflows/pr-ci.yaml for the check
 # that keeps the two in sync.
-ARG BUILDER_IMAGE=hexpm/elixir:1.19.7-erlang-28.5.0.8-ubuntu-noble-20261110
+ARG BUILDER_IMAGE=hexpm/elixir:1.19.7-erlang-28.5.0.11-ubuntu-noble-20261214
 ARG RUNNER_IMAGE=ubuntu:24.04
 
 FROM ${BUILDER_IMAGE} AS builder
