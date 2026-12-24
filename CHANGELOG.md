@@ -1,14 +1,16 @@
 # CHANGELOG (1.x.x)
 
-## 1.2.1 ()
+## 1.2.1 🚀 (2026-12-24)
 
 ### Backwards incompatible changes
  * [`PULL-512`](https://github.com/deployex/deployex/pull/512) Apply this release as a full deployment, do not hot-upgrade into it. `Deployer.Monitor` and `Deployer.Engine.Worker` both gained a `non_beam_distribution_env` field, with no matching `code_change/3`/`upgrade_state/1` reshape for a process that keeps running across the upgrade; a node hot-upgraded from 1.2.0 would have that field missing from its state afterward, and the next read of it - in `Deployer.Status.Application`'s OTP-connectivity check, or `Deployer.Engine.Worker`'s own scheduled deploy tick - would raise `KeyError`
+ * [`PULL-517`](https://github.com/deployex/deployex/pull/517) Apply this release as a full deployment for a second, independent reason: the pinned OTP patch version moved on both lines (28.5.0.8 to 28.5.0.11, 29.2 to 29.2.1), and `systools:make_relup/4` needs a matching ERTS relup entry for an OTP version jump that no release here ships
 
 ### Enhancements
  * [`PULL-512`](https://github.com/deployex/deployex/pull/512) Show the same "OTP connected"/"OTP not connected" indicator on the Applications dashboard for a non-BEAM application that opts into OTP distribution with the new `non_beam_distribution_env: true` YAML option (implemented for Rust only so far; rejected at YAML load time for every other language), using a plain `Node.connect/1` since there is no OTP application on that node to RPC into
  * [`PULL-514`](https://github.com/deployex/deployex/pull/514) Add `DEPLOYEX_OTP_TLS_ENABLED` (default `true`) to turn off mTLS for OTP distribution deployment-wide, in a built release (Docker, AWS/GCP/Azure installers) that previously forced it unconditionally with no opt-out. For a monitored non-BEAM app whose language has no TLS-capable distribution implementation to match DeployEx's own - setting it to `false` is a real trade-off, not a convenience switch: it also drops TLS for every BEAM-to-BEAM distribution connection DeployEx makes
  * [`PULL-515`](https://github.com/deployex/deployex/pull/515) Document how to add mutual TLS to a non-BEAM `distribution_env` process's distribution crate (one of the two options for the `DEPLOYEX_OTP_TLS_ENABLED` mTLS mismatch), and link the `rust-elixir-cluster` demo repository with a working `erl_dist_tls` implementation and an end-to-end `distribution_env` example
+ * [`PULL-517`](https://github.com/deployex/deployex/pull/517) Bump the pinned OTP patch versions to the latest available on each line: 28.5.0.11 (from 28.5.0.8) and 29.2.1 (from 29.2)
 
 ### Bug fixes
  * [`PULL-511`](https://github.com/deployex/deployex/pull/511) Hot-upgrading an Elixir app built with no `config/runtime.exs` and no custom Config Provider crashed with a `FunctionClauseError` in `run_config_providers/2`, which assumed every release's `sys.config` has an `:elixir, :config_provider_init` entry; DeployEx caught the crash and left the app on its previous version, so hot upgrade never completed for this class of release. `run_config_providers/2` now returns the build-time `sys.config` unchanged when there is no `:config_provider_init` to resolve
