@@ -59,24 +59,21 @@ jobs:
           "$exec_port" --whoami
 
   test:
-    name: Test
+    name: Test (${{ matrix.app }})
     needs: setup
     runs-on: ubuntu-24.04
-    # For the tests of the Oban page, which reads the database of a monitored application
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [foundation, deployer, sentinel, host]
     env:
-      DEPLOYEX_TEST_DATABASE_URL: ecto://postgres:postgres@localhost:5432/postgres
+      # A full `mix test` for the umbrella runs the apps one after another; this matrix runs
+      # them as parallel jobs instead. Each app's own mix.exs already enforces the coverage
+      # threshold on just that app (see Mix.Shared.test_coverage/0), so splitting the run
+      # does not change what is checked.
+      # A few deployer tests wait out real timeouts that are part of the behavior they
+      # verify and are tagged :slow so a local `mix test` can skip them; CI always runs them.
+      DEPLOYEX_INCLUDE_SLOW_TESTS: "1"
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -99,7 +96,51 @@ jobs:
             deployex-
 
       - name: Run tests
-        run: mix test --cover --warnings-as-errors
+        run: mix test apps/${{ matrix.app }}/test --cover --warnings-as-errors
+
+  test-deployex-web:
+    name: Test (deployex_web)
+    needs: setup
+    runs-on: ubuntu-24.04
+    # For the tests of the Oban page, which reads the database of a monitored application
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEPLOYEX_TEST_DATABASE_URL: ecto://postgres:postgres@localhost:5432/postgres
+      DEPLOYEX_INCLUDE_SLOW_TESTS: "1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup BEAM
+        uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            _build
+            deps
+          key: |
+            deployex-${{ hashFiles('.tool-versions') }}-${{ hashFiles('mix.lock') }}-2024-05-10
+          restore-keys: |
+            deployex-
+
+      - name: Run tests
+        run: mix test apps/deployex_web/test --cover --warnings-as-errors
 
   analysis:
     name: Static Analysis
@@ -126,6 +167,7 @@ jobs:
           done
 
       - name: Setup BEAM
+        id: beam
         uses: erlef/setup-beam@v1
         with:
           version-file: .tool-versions
@@ -170,10 +212,10 @@ jobs:
         uses: actions/cache@v6
         id: plt_cache
         with:
-          key: plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}-${{ hashFiles('**/*.ex') }}
+          # The PLT covers dependencies and OTP, not this project's own modules, so it only
+          # needs to be rebuilt when the toolchain or mix.lock changes, not on every commit.
+          key: plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}
           restore-keys: |
-            plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}-${{ hashFiles('**/*.ex') }}
-            plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('**/mix.lock') }}-
             plt-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
             plt-${{ steps.beam.outputs.otp-version }}-
           path: priv/plts

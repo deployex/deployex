@@ -315,6 +315,7 @@ defmodule Deployer.HotUpgrade.VersionUpdateTest do
       assert :otel_resource_detector.get_resource() == resource("7.7.7")
     end
 
+    @tag :slow
     test "leaves the detector alone when a process that exports could not be replaced" do
       start_sdk("0.1.0")
 

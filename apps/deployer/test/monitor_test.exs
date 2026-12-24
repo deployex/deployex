@@ -751,6 +751,7 @@ defmodule Deployer.MonitorTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "Running application - otp readiness waits for the boot of the node to finish",
          %{elixir_name: name, elixir_sname: sname, ports: ports} do
       test_pid_process = self()
@@ -794,6 +795,7 @@ defmodule Deployer.MonitorTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "Running application - otp readiness that never passes stays starting",
          %{elixir_name: name, elixir_sname: sname, ports: ports} do
       test_pid_process = self()
@@ -1224,6 +1226,7 @@ defmodule Deployer.MonitorTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "pre_commands that pass after a failure clear the failed list for the next run", %{
       elixir_name: name,
       elixir_sname: sname,
@@ -1654,6 +1657,7 @@ defmodule Deployer.MonitorTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "An application that stops by itself, with no error, is started again", context do
       test_pid = self()
       monitor = start_running_monitor(context, fn _command -> exit_pre_command(:normal) end)
@@ -1679,6 +1683,7 @@ defmodule Deployer.MonitorTest do
       assert :ok = MonitorApp.stop_service(context.elixir_name, context.elixir_sname)
     end
 
+    @tag :slow
     test "An application that DeployEx stopped is not started again when it exits", context do
       test_pid = self()
       monitor = start_running_monitor(context, fn _command -> exit_pre_command(:normal) end)
@@ -1700,6 +1705,7 @@ defmodule Deployer.MonitorTest do
       assert :ok = MonitorApp.stop_service(context.elixir_name, context.elixir_sname)
     end
 
+    @tag :slow
     test "A restart does not count the stopped application as a crash", context do
       test_pid = self()
       monitor = start_running_monitor(context, fn _command -> exit_pre_command(:normal) end)
@@ -1891,6 +1897,7 @@ defmodule Deployer.MonitorTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "consecutive_crash_count resets to 0 after application reports running", %{
       elixir_name: name,
       elixir_sname: sname,
@@ -2123,6 +2130,7 @@ defmodule Deployer.MonitorTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "A start up pre_command that keeps failing is reported once per failure streak", %{
       elixir_name: name,
       elixir_sname: sname,

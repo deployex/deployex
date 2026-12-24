@@ -1478,6 +1478,7 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "With two replicas, a hot upgrade in the window keeps the rollout on its instance" do
       name = "myelixir"
       test_pid = self()
@@ -2276,6 +2277,7 @@ defmodule Deployer.EngineTest do
         ] do
       @mode mode
       @log_line log_line
+      @tag :slow
       test "Failure on the hotupgrade pre-commands (#{mode}) - do not upgrade, ghost the version" do
         name = "myelixir"
         language = "elixir"
@@ -3281,6 +3283,7 @@ defmodule Deployer.EngineTest do
       assert log =~ "did not start the pre-commands within 500 ms, deploying fully"
     end
 
+    @tag :slow
     test "Time spent waiting on a busy monitor does not shorten the run" do
       pid = self()
 
@@ -5787,6 +5790,7 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "Restarting the deployments keeps the previous version when the new one fails" do
       name = "myelixir"
 
@@ -6126,6 +6130,7 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "With three replicas, an instance on a version that instance 2 ghosted goes back to the others' version" do
       name = "myelixir"
       set_version = switchable_version_map("1.0.0")
@@ -6163,6 +6168,7 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "A fallback whose download fails once is reported once, when it starts" do
       name = "myelixir"
       set_version = switchable_version_map("1.0.0")
@@ -6198,6 +6204,7 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "A fallback deploys fully, also when its release offers a hot upgrade" do
       name = "myelixir"
       set_version = switchable_version_map("1.0.0")
@@ -6229,6 +6236,7 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "A restart in a fallback window keeps it a fallback, so its failure does not ghost it" do
       name = "myelixir"
       test_pid = self()
@@ -6315,6 +6323,7 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "A fallback that fails its window is not ghosted and is tried again" do
       name = "myelixir"
       set_version = switchable_version_map("1.0.0")
@@ -6353,6 +6362,7 @@ defmodule Deployer.EngineTest do
     end
 
     @tag :capture_log
+    @tag :slow
     test "An added replica visited under a ghosted target takes the target when current.json changes" do
       name = "myelixir"
       set_version = switchable_version_map("1.0.0")
