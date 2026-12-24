@@ -1232,11 +1232,20 @@ defmodule Deployer.HotUpgrade.Application do
   # into sys.config.
   @spec run_config_providers(node(), keyword()) :: {:ok, keyword()} | {:error, any()}
   defp run_config_providers(node, sys_config) do
-    sys_config
-    |> Keyword.get(:elixir)
-    |> Keyword.get(:config_provider_init)
-    |> Map.get(:providers)
-    |> Enum.reduce_while({:ok, sys_config}, fn {mod, arg}, {:ok, config} ->
+    # A release built with no config/runtime.exs and no custom config providers has no
+    # :elixir, :config_provider_init entry in sys.config at all - the build time sys.config
+    # already is the complete runtime configuration, so there is nothing left to resolve.
+    case sys_config |> Keyword.get(:elixir, []) |> Keyword.get(:config_provider_init) do
+      nil ->
+        {:ok, sys_config}
+
+      %{providers: providers} ->
+        run_providers(node, sys_config, providers)
+    end
+  end
+
+  defp run_providers(node, sys_config, providers) do
+    Enum.reduce_while(providers, {:ok, sys_config}, fn {mod, arg}, {:ok, config} ->
       case Rpc.call(node, mod, :load, [config, arg], @rpc_timeout) do
         new_config when is_list(new_config) ->
           {:cont, {:ok, new_config}}

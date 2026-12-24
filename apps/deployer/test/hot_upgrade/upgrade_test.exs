@@ -1329,6 +1329,34 @@ defmodule Deployer.HotUpgrade.ApplicationTest do
     refute File.exists?("#{current_releases_version_path}/original.sys.config")
   end
 
+  test "resolve_runtime_config/1 Elixir with no config/runtime.exs or Config Providers", %{
+    node: node,
+    current_path: current_path,
+    to_version: to_version
+  } do
+    current_releases_version_path = "#{current_path}/releases/#{to_version}"
+    sys_config_path = "#{current_releases_version_path}/sys.config"
+
+    File.mkdir_p!(current_releases_version_path)
+
+    # A release with no config/runtime.exs has no :elixir, :config_provider_init entry at
+    # all, not even an empty one - the build time sys.config below is the whole story
+    File.write!(sys_config_path, "[{testapp,[{some_key,some_value}]},{logger,[{level,info}]}].")
+
+    write_relup!("#{current_releases_version_path}/relup")
+
+    assert {:ok, config} =
+             UpgradeApp.resolve_runtime_config(%Execute{
+               node: node,
+               language: "elixir",
+               current_path: current_path,
+               to_version: to_version
+             })
+
+    assert config[:testapp] == [some_key: :some_value]
+    assert config[:logger] == [level: :info]
+  end
+
   test "resolve_runtime_config/1 Erlang success", %{
     node: node,
     new_path: new_path,
