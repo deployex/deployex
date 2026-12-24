@@ -255,6 +255,15 @@ applications:
     # readiness/liveness, hot upgrade) - those stay unavailable for a non-BEAM language either
     # way. Refused when the file loads for a language that already has a BEAM node of its own
     # (elixir, erlang, gleam). See Foundation.Language.Rust.
+    #
+    # If this deployment has mTLS on for OTP distribution (the default for a built release -
+    # see the DEPLOYEX_OTP_TLS_ENABLED env var reference in the root README.md), the process
+    # has to speak TLS too to join the cluster: wrap its TCP stream in mutual TLS using the
+    # same certificate, key and CA DeployEx itself is configured with. See the "Joining OTP
+    # distribution" section of the local-rust/local-go/local-python guide for the framing
+    # detail that trips up a crate or library written against plain-TCP distribution, and
+    # rust-elixir-cluster (https://github.com/deployex/rust-elixir-cluster) for a working
+    # implementation.
     non_beam_distribution_env: false
 
     # Deployment Configuration (optional with defaults)
