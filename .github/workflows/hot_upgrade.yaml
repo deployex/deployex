@@ -85,9 +85,9 @@ jobs:
         run: |
           mix deps.get + compile
           # FROM_VERSION's own mix.lock can pin a tailwind whose binary fetch breaks against
-          # whatever certificate chain GitHub Releases happens to serve on build day (see
-          # PULL-525 in the main release pipeline) - nothing built here is published, so
-          # force the newest tailwind rather than let an old, frozen lockfile fail this run.
+          # whatever certificate chain GitHub Releases happens to serve on build day -
+          # nothing built here is published, so force the newest tailwind rather than let
+          # an old, frozen lockfile fail this run.
           mix deps.update tailwind
           mix assets.deploy
           mix release
