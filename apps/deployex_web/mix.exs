@@ -95,14 +95,49 @@ defmodule DeployexWeb.MixProject do
   defp aliases do
     [
       setup: ["deps.get", "assets.setup", "assets.build"],
-      "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
+      "assets.setup": [
+        &prefetch_tailwind_binary/1,
+        "tailwind.install --if-missing",
+        "esbuild.install --if-missing"
+      ],
       "assets.build": ["tailwind deployex_web", "esbuild deployex_web"],
       "assets.deploy": [
+        &prefetch_tailwind_binary/1,
         "tailwind deployex_web --minify",
         "esbuild deployex_web --minify",
         "phx.digest"
       ],
       precommit: ["compile --warning-as-errors", "deps.unlock --unused", "format", "test"]
     ]
+  end
+
+  # Tailwind.install/1 fetches its binary over OTP's :ssl stack with a hardcoded `depth: 2`,
+  # which rejects the certificate chain some GitHub Releases CDN edges currently serve for
+  # tailwindcss's download host (seen as `{bad_cert, max_path_length_reached}` building a
+  # release here), even though the same chain validates fine through curl and every other
+  # TLS client on the machine. Tailwind.install/1 already skips its own fetch once the
+  # binary exists at `Tailwind.bin_path/1` - curling it there first, with the exact URL
+  # `Tailwind.install/1` would have used, sidesteps OTP's TLS client for this one dependency
+  # without touching tailwind's own code or depending on its unexported `get_url/2`.
+  defp prefetch_tailwind_binary(_args) do
+    version = Tailwind.configured_version()
+    bin_path = Tailwind.bin_path(version)
+
+    unless File.exists?(bin_path) do
+      url =
+        Tailwind.default_base_url()
+        |> String.replace("$version", version)
+        |> String.replace("$target", Tailwind.configured_target())
+
+      File.mkdir_p!(Path.dirname(bin_path))
+
+      case System.cmd("curl", ["-fsSL", url, "-o", bin_path]) do
+        {_, 0} ->
+          File.chmod!(bin_path, 0o755)
+
+        {output, status} ->
+          Mix.shell().info("warning: curl prefetch of #{url} failed (#{status}): #{output}")
+      end
+    end
   end
 end

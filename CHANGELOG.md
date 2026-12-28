@@ -8,6 +8,7 @@
 ### Bug fixes
  * [`PULL-523`](https://github.com/deployex/deployex/pull/523) An application configured through a raw Elixir map instead of a YAML file (`config/dev.exs`, as every `local-*` guide sets up) stayed `:starting` forever for a non-BEAM language, since `Deployer.Engine.init_worker/1` skipped the readiness default `Foundation.Yaml.parse/1` already applies, leaving the `:otp` boot-status check a language with no node can never pass
  * [`PULL-524`](https://github.com/deployex/deployex/pull/524) Bump `mint` to 1.12.2 (`CVE-2026-155482`): 1.12.1 did not bound a response's declared `content-length`, letting an unbounded value burn CPU per HTTP/1 body fragment or HTTP/2 response
+ * [`PULL-525`](https://github.com/deployex/deployex/pull/525) The 1.2.2 release build failed fetching Tailwind's standalone binary: `Tailwind.install/1` hardcodes `depth: 2` for its own TLS connection, which some GitHub Releases CDN edges' current certificate chain for tailwindcss's download host exceeds (`{bad_cert, max_path_length_reached}`), even though the same chain validates fine through curl and every other TLS client on the build host. `mix assets.setup`/`assets.deploy` now curl the binary straight to the path `Tailwind.install/1` already checks before attempting its own fetch, sidestepping OTP's TLS client for this one dependency
 
 ## 1.2.1 🚀 (2026-12-24)
 
