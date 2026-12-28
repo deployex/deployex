@@ -34,6 +34,74 @@ defmodule Deployer.EngineTest do
     FixtureCatalog.cleanup()
   end
 
+  describe "init_worker/1" do
+    # init_worker/1 is what both init_all_workers/0 (a %{} straight out of config/dev.exs,
+    # see the "local-*" guides) and a YamlApplication (already resolved by Foundation.Yaml)
+    # go through - this only ever changes something for the former, see Deployer.Engine
+    defp init_worker_state(application) do
+      Deployer.StatusMock
+      |> stub(:list_installed_apps, fn _name -> [] end)
+
+      :ok = Engine.init_worker(application)
+
+      :sys.get_state(String.to_atom(application.name))
+    end
+
+    @tag :capture_log
+    test "defaults a non-BEAM language with no readiness given to a timeout check" do
+      state =
+        init_worker_state(%{
+          name: "mypythonapp",
+          language: "python",
+          deploy_rollback_timeout_ms: 60_000,
+          deploy_schedule_interval_ms: 60_000
+        })
+
+      assert %Foundation.Yaml.Readiness{type: :timeout} = state.readiness
+    end
+
+    @tag :capture_log
+    test "keeps the otp default for a BEAM language with no readiness given" do
+      state =
+        init_worker_state(%{
+          name: "myelixirapp",
+          language: "elixir",
+          deploy_rollback_timeout_ms: 60_000,
+          deploy_schedule_interval_ms: 60_000
+        })
+
+      assert %Foundation.Yaml.Readiness{type: :otp} = state.readiness
+    end
+
+    @tag :capture_log
+    test "keeps an explicit readiness as given, even for a non-BEAM language" do
+      state =
+        init_worker_state(%{
+          name: "mynodeapp",
+          language: "nodejs",
+          deploy_rollback_timeout_ms: 60_000,
+          deploy_schedule_interval_ms: 60_000,
+          readiness: %Foundation.Yaml.Readiness{type: :http, port_key: "PORT", path: "/health"}
+        })
+
+      assert %Foundation.Yaml.Readiness{type: :http, port_key: "PORT", path: "/health"} =
+               state.readiness
+    end
+
+    @tag :capture_log
+    test "leaves the otp default alone for a language DeployEx has no adapter for" do
+      state =
+        init_worker_state(%{
+          name: "mybogusapp",
+          language: "bogus",
+          deploy_rollback_timeout_ms: 60_000,
+          deploy_schedule_interval_ms: 60_000
+        })
+
+      assert %Foundation.Yaml.Readiness{type: :otp} = state.readiness
+    end
+  end
+
   describe "Initialization tests" do
     @tag :capture_log
     test "init/1" do
