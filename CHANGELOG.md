@@ -1,5 +1,10 @@
 # CHANGELOG (1.x.x)
 
+## 1.2.2 ()
+
+### Bug fixes
+ * [`PULL-523`](https://github.com/deployex/deployex/pull/523) An application configured through a raw Elixir map instead of a YAML file (`config/dev.exs`, as every `local-*` guide sets up) stayed `:starting` forever for a non-BEAM language, since `Deployer.Engine.init_worker/1` skipped the readiness default `Foundation.Yaml.parse/1` already applies, leaving the `:otp` boot-status check a language with no node can never pass
+
 ## 1.2.1 🚀 (2026-12-24)
 
 ### Backwards incompatible changes

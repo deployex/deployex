@@ -3,7 +3,9 @@ defmodule Deployer.Engine do
 
   alias Deployer.Engine
   alias Foundation.Catalog
+  alias Foundation.Language
   alias Foundation.Yaml.Application, as: YamlApplication
+  alias Foundation.Yaml.Readiness
 
   ### ==========================================================================
   ### Public APIs
@@ -18,12 +20,32 @@ defmodule Deployer.Engine do
 
   def init_worker(%{} = application) do
     # The ghosted list is read by the worker itself, after it has subscribed
-    service = struct(%Engine.Worker{}, application)
+    service = struct(%Engine.Worker{}, default_readiness_without_otp(application))
 
     Engine.Supervisor.start_deployment(service)
 
     :ok
   end
+
+  # A YamlApplication is always a map with :readiness already resolved by Foundation.Yaml,
+  # including this same default - so this only ever changes anything for the %{} an
+  # application config built straight in Elixir carries (config/dev.exs and the like, see
+  # the "local-*" guides), which has no readiness key at all unless its author adds one.
+  # Engine.Worker's own struct default (%Foundation.Yaml.Readiness{}, i.e. type: :otp) asks
+  # the node of the application for its boot status - which a language with no node of its
+  # own never has, so it would stay :starting forever, however it's actually doing
+  defp default_readiness_without_otp(%{readiness: _} = application), do: application
+
+  defp default_readiness_without_otp(%{language: language} = application) do
+    if Language.supported?(language) and
+         not Language.adapter_for(language).otp_distribution_supported?() do
+      Map.put(application, :readiness, %Readiness{type: :timeout})
+    else
+      application
+    end
+  end
+
+  defp default_readiness_without_otp(application), do: application
 
   @doc """
   Initialize all deployment supervisor based on the applications config
