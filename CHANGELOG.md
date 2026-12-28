@@ -1,6 +1,6 @@
 # CHANGELOG (1.x.x)
 
-## 1.2.2 ()
+## 1.2.2 🚀 (2026-12-28)
 
 ### Enhancements
  * [`PULL-522`](https://github.com/deployex/deployex/pull/522) Add Node.js as a supported language
