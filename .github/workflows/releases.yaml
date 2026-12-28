@@ -72,6 +72,13 @@ jobs:
             git checkout -- .tool-versions
             git checkout --quiet "$PREV"
             mix do deps.get + compile
+            # $PREV's own mix.lock can pin a tailwind version whose fetch of its standalone
+            # binary breaks against whatever certificate chain GitHub Releases happens to
+            # serve on build day (see PULL-525) - this build only needs $PREV's compiled
+            # code for Jellyfish's appup, not its exact asset toolchain, and nothing built
+            # here is published, so force the newest tailwind rather than let an
+            # already-released tag's frozen lockfile fail a release of a different version.
+            mix deps.update tailwind
             mix assets.deploy
             mix release
             git checkout --quiet "$TAG"

@@ -84,6 +84,11 @@ jobs:
       - name: Compile and Generate a release for the current deployed version
         run: |
           mix deps.get + compile
+          # FROM_VERSION's own mix.lock can pin a tailwind whose binary fetch breaks against
+          # whatever certificate chain GitHub Releases happens to serve on build day (see
+          # PULL-525 in the main release pipeline) - nothing built here is published, so
+          # force the newest tailwind rather than let an old, frozen lockfile fail this run.
+          mix deps.update tailwind
           mix assets.deploy
           mix release
 
@@ -114,6 +119,8 @@ jobs:
 
           git checkout ${{ inputs.target_version }}
           mix do deps.get + compile --force --warnings-as-errors
+          # See the FROM version step above: same reason to force the newest tailwind here.
+          mix deps.update tailwind
           mix assets.deploy
           mix release
 
