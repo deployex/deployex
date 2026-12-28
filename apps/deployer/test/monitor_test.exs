@@ -367,6 +367,7 @@ defmodule Deployer.MonitorTest do
           {"python", true},
           {"go", true},
           {"rust", true},
+          {"nodejs", true},
           {"elixir", false}
         ] do
       test "Running application - #{language} is #{if own_group?, do: "", else: "not "}started " <>

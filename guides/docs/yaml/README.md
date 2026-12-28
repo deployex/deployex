@@ -244,7 +244,7 @@ applications:
   # Application: myphoenixapp
   # --------------------------------------------------------------------------
   - name: "myphoenixapp"               # App name (Elixir app name format)
-    language: "elixir"                 # App language: elixir, erlang, gleam, python, go or rust (default: elixir)
+    language: "elixir"                 # App language: elixir, erlang, gleam, python, go, rust or nodejs (default: elixir)
     replicas: 2                        # Number of replicas (default: 3)
 
     # OTP distribution env (optional, default: false). For a non-BEAM language only (rust, go,
@@ -786,13 +786,13 @@ With no `readiness` section at all, the default is `otp` for Elixir, Erlang and 
 A release that boots cleanly but answers every request with an error, because of a bad port, a bad route, or anything else below the OTP layer, is promoted anyway, and the previous (good) version is stopped once it is.
 DeployEx logs a warning naming the application at every config load, for exactly this case - set `http` or an `otp` `function` for any application where that distinction matters. This repeats at each periodic config check (every 30 seconds by default) while a change to the file is pending but not yet applied. For an application with no HTTP endpoint, and where `function` does not apply either (it is only supported for `language: "elixir"`, so it is not an option for Erlang or Gleam), set an explicit `readiness: {type: "otp"}` to keep the same boot check without the warning.
 
-Python and Go applications have no node for DeployEx to ask at all, so `otp` is not an option for them - the YAML fails to load with `readiness type "otp" not supported for language ..., which has no node to ask` if it is set. With no `readiness` section, they default to `timeout` instead, with the same warning logged (naming `timeout`, not `otp`, as what was defaulted to); set `http` explicitly to catch a release that starts but does not actually serve.
+Python, Go, Rust and Node.js applications have no node for DeployEx to ask at all, so `otp` is not an option for them - the YAML fails to load with `readiness type "otp" not supported for language ..., which has no node to ask` if it is set. With no `readiness` section, they default to `timeout` instead, with the same warning logged (naming `timeout`, not `otp`, as what was defaulted to); set `http` explicitly to catch a release that starts but does not actually serve.
 
 #### Application Liveness
 
 Liveness runs after the application is already ready, and is disabled when the `liveness` section is left out. It does not gate a deployment, readiness already did that: it reports, and optionally recovers, an application that stops answering after it was promoted.
 
-- `otp` (default) - Runs the same boot-status check as the `otp` readiness probe with no `function`, after the application is ready. It tells that the node is up and answering over OTP distribution, not that the application still serves requests. Refused at load for Python, Go, and any language DeployEx has no adapter for, the same as an `otp` readiness - `http` is the only option for a `liveness` section on one of them.
+- `otp` (default) - Runs the same boot-status check as the `otp` readiness probe with no `function`, after the application is ready. It tells that the node is up and answering over OTP distribution, not that the application still serves requests. Refused at load for Python, Go, Rust, Node.js, and any language DeployEx has no adapter for, the same as an `otp` readiness - `http` is the only option for a `liveness` section on one of them.
 - `http` - DeployEx requests `<scheme>://127.0.0.1:<port><path>` on the instance and expects a 2xx response, the same request the `http` readiness probe makes and with the same `scheme`, `port_key` and `path` fields, validated the same way when the YAML loads. Use a path of its own, such as `/live`, that answers without reaching any dependency, and not the path of the readiness probe.
 - `period_ms` - Time between two probes of an instance, 10 seconds by default and at least 1 second. Each probe waits up to 1 second for its answer. With the defaults, an application that stops answering is reported after about 30 seconds.
 - `failure_threshold` - Consecutive failed probes before DeployEx reports the application as hung, through a `liveness_probe_failed` notification. A probe that recovers before reaching the threshold is not reported.
