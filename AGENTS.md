@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-DeployEx is an Elixir **umbrella application** that manages deployments for BEAM applications (Elixir, Erlang, Gleam), and supervises a Python, Go or Rust process the same way, without OTP.
+DeployEx is an Elixir **umbrella application** that manages deployments for BEAM applications (Elixir, Erlang, Gleam), and supervises a Python, Go, Rust or Node.js process the same way, without OTP.
 It monitors running nodes and processes, performs full deployments and (BEAM only) hot upgrades, manages TLS certificates, sends notifications, and exposes a Phoenix LiveView dashboard.
 It runs as a service on a host (bare metal, a virtual machine) or inside a container (Docker, Kubernetes), and relies on OTP distribution to reach the BEAM applications it runs.
 

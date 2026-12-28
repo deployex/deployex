@@ -89,6 +89,7 @@ defmodule DeployexWeb.InstancesTest do
     refute Instances.shell?("python")
     refute Instances.shell?("go")
     refute Instances.shell?("rust")
+    refute Instances.shell?("nodejs")
     refute Instances.shell?(nil)
   end
 end

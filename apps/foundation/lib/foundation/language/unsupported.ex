@@ -1,7 +1,7 @@
 defmodule Foundation.Language.Unsupported do
   @moduledoc """
   `Foundation.Language.Adapter` for any `language` string that isn't `"elixir"`, `"erlang"`,
-  `"gleam"`, `"python"`, `"go"` or `"rust"`. Config still loads for it, but `executable_path/2`
+  `"gleam"`, `"python"`, `"go"`, `"rust"` or `"nodejs"`. Config still loads for it, but `executable_path/2`
   is `nil`, so `Deployer.Monitor.Application` bails out before a full deployment ever starts
   an OS process for it. Any other command (a pre-command) still runs as a plain OS-level
   script, the same as Erlang and Gleam - but only on a hot upgrade, since `start_command/3`

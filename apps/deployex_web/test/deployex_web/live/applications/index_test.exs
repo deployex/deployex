@@ -336,12 +336,13 @@ defmodule DeployexWeb.Applications.IndexTest do
   end
 
   @tag :capture_log
-  test "a Python, a Go or a Rust instance has no OTP distribution to open - there is no node to ask",
+  test "a Python, a Go, a Rust or a Node.js instance has no OTP distribution to open - there is no node to ask",
        %{conn: conn} do
     stub_monitoring([
       FixtureStatus.application(%{name: "mypythonapp", language: "python", otp: nil}),
       FixtureStatus.application(%{name: "mygoapp", language: "go", otp: nil}),
-      FixtureStatus.application(%{name: "myrustapp", language: "rust", otp: nil})
+      FixtureStatus.application(%{name: "myrustapp", language: "rust", otp: nil}),
+      FixtureStatus.application(%{name: "mynodeapp", language: "nodejs", otp: nil})
     ])
 
     {:ok, view, _html} = live(conn, ~p"/applications")
@@ -363,6 +364,13 @@ defmodule DeployexWeb.Applications.IndexTest do
     view |> element("#app-myrustapp-toggle") |> render_click()
     html = view |> element("#instance-myrustapp-abc123-limits") |> render_click()
     refute has_element?(view, "#instance-myrustapp-abc123-distribution")
+    refute html =~ "OTP distribution"
+    assert html =~ "this process has no thresholds to watch"
+    refute html =~ "observer_web shows none"
+
+    view |> element("#app-mynodeapp-toggle") |> render_click()
+    html = view |> element("#instance-mynodeapp-abc123-limits") |> render_click()
+    refute has_element?(view, "#instance-mynodeapp-abc123-distribution")
     refute html =~ "OTP distribution"
     assert html =~ "this process has no thresholds to watch"
     refute html =~ "observer_web shows none"
@@ -582,13 +590,14 @@ defmodule DeployexWeb.Applications.IndexTest do
   end
 
   @tag :capture_log
-  test "a Python, a Go or a Rust instance has no shell or Observer Web icon, unlike an Elixir one",
+  test "a Python, a Go, a Rust or a Node.js instance has no shell or Observer Web icon, unlike an Elixir one",
        %{conn: conn} do
     stub_monitoring([
       FixtureStatus.application(%{name: "myphoenixapp"}),
       FixtureStatus.application(%{name: "mypythonapp", language: "python", otp: nil}),
       FixtureStatus.application(%{name: "mygoapp", language: "go", otp: nil}),
-      FixtureStatus.application(%{name: "myrustapp", language: "rust", otp: nil})
+      FixtureStatus.application(%{name: "myrustapp", language: "rust", otp: nil}),
+      FixtureStatus.application(%{name: "mynodeapp", language: "nodejs", otp: nil})
     ])
 
     {:ok, view, _html} = live(conn, ~p"/applications")
@@ -611,6 +620,11 @@ defmodule DeployexWeb.Applications.IndexTest do
     html = view |> element("#app-myrustapp-toggle") |> render_click()
     refute has_element?(view, "#instance-myrustapp-abc123-shell")
     refute has_element?(view, "#instance-myrustapp-abc123-observer")
+    refute html =~ "No shell"
+
+    html = view |> element("#app-mynodeapp-toggle") |> render_click()
+    refute has_element?(view, "#instance-mynodeapp-abc123-shell")
+    refute has_element?(view, "#instance-mynodeapp-abc123-observer")
     refute html =~ "No shell"
   end
 

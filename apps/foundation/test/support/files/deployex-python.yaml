@@ -42,3 +42,9 @@ applications:
     replica_ports:
       - key: PORT
         base: 4150
+  - name: "mynodejs"
+    language: "nodejs"
+    replicas: 1
+    replica_ports:
+      - key: PORT
+        base: 4200
