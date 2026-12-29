@@ -15,7 +15,15 @@ ARG OTP_LINE=28
 
 FROM ${BUILDER_IMAGE} AS builder
 ARG OTP_LINE
-RUN apt-get update -y && apt-get install -y build-essential git libcap-dev ca-certificates \
+# libsctp1 is not needed by DeployEx itself - it is here so erl's own SCTP probe, run once
+# at VM boot, finds the library and stays silent. Without it, on OTP 29, that probe prints
+# a diagnostic straight to stdout, and erlexec's c_src/Makefile captures the full stdout of
+# an `erl -eval` call as its C++ compiler flags - that diagnostic's words then land on the
+# g++ command line as bogus extra linker inputs and fail the build. OTP 28 does not probe
+# this at boot, so only the OTP 29 build ever hit it. erlexec itself is not at fault and is
+# not patched here; the GitHub-hosted runner the native (non-Docker) release build runs on
+# already has libsctp1 preinstalled, which is why only this image's build failed.
+RUN apt-get update -y && apt-get install -y build-essential git libcap-dev libsctp1 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 # erlexec ships a precompiled exec-port binary fetched from GitHub releases; it is built
