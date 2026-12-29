@@ -3,7 +3,7 @@
 ## 1.2.3 🚀 (2026-12-29)
 
 ### Enhancements
- * [`PULL-PLACEHOLDER`](https://github.com/deployex/deployex/pull/PLACEHOLDER) Publish an OTP 29 variant of the container image, `ghcr.io/deployex/deployex:<tag>-otp29` and `:latest-otp29`, alongside the existing OTP 28 one (`:<tag>` / `:latest`, unchanged). The published image previously only matched OTP 28's toolchain (`devops/docker/Dockerfile`'s `BUILDER_IMAGE` default), so a team already building their own release on OTP 29 could not pull it and had to build DeployEx from source themselves, matching that OTP, just to use the container path at all
+ * [`PULL-527`](https://github.com/deployex/deployex/pull/527) Publish an OTP 29 variant of the container image, `ghcr.io/deployex/deployex:<tag>-otp29` and `:latest-otp29`, alongside the existing OTP 28 one (`:<tag>` / `:latest`, unchanged). The published image previously only matched OTP 28's toolchain (`devops/docker/Dockerfile`'s `BUILDER_IMAGE` default), so a team already building their own release on OTP 29 could not pull it and had to build DeployEx from source themselves, matching that OTP, just to use the container path at all
 
 ## 1.2.2 🚀 (2026-12-28)
 
