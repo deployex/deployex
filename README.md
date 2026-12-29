@@ -169,6 +169,7 @@ Since OTP distribution is heavily used between the DeployEx and Monitored Applic
 
 | DeployEx version                                                          | <img src="https://img.shields.io/badge/OTP-28-green.svg"/> | <img src="https://img.shields.io/badge/OTP-29-green.svg"/> |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
+| [**1.2.3**](https://github.com/deployex/deployex/releases/tag/1.2.3)   | **28.5.0.11**                                              | **29.2.1**                                                 |
 | [**1.2.2**](https://github.com/deployex/deployex/releases/tag/1.2.2)   | **28.5.0.11**                                              | **29.2.1**                                                 |
 | [**1.2.1**](https://github.com/deployex/deployex/releases/tag/1.2.1)   | **28.5.0.11**                                              | **29.2.1**                                                 |
 | [**1.2.0**](https://github.com/deployex/deployex/releases/tag/1.2.0)   | **28.5.0.8**                                               | **29.2**                                                   |

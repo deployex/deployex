@@ -98,9 +98,10 @@ jobs:
             ${{ env.ARTIFACT_NAME }}
             ${{ env.ARTIFACT_NAME }}.sha256
 
-  # Each arch is built natively (no QEMU emulation) and pushed by digest only,
-  # with no tag yet - dockerManifest below combines both digests into the one
-  # multi-arch tag people actually pull.
+  # Each otp/arch pair is built natively (no QEMU emulation) and pushed by digest only,
+  # with no tag yet - dockerManifest below combines each otp's two arch digests into its
+  # own multi-arch tag people actually pull: untagged (otp 28, unchanged, for every
+  # existing consumer) or -otp29 (new).
   dockerImage:
     if: github.event.base_ref == 'refs/heads/main'
     runs-on: ${{ matrix.runner }}
@@ -110,6 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        otp: [28, 29]
         arch: [amd64, arm64]
         include:
           - arch: amd64
@@ -127,6 +129,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # otp 28 builds with the Dockerfile's own defaults (BUILDER_IMAGE, OTP_LINE=28), same
+      # as before this otp dimension existed. otp 29 overrides both from
+      # BUILDER_IMAGE_OTP29, the pinned fallback ARG next to the otp 28 one in the
+      # Dockerfile itself - one place for each otp line's builder image to stay pinned to
+      # its matching devops/releases/otp-*/.tool-versions, same convention
+      # publish-app.sh already reads BUILDER_IMAGE from for the otp 28 case.
+      - name: Resolve the build args for this otp line
+        id: otp
+        run: |
+          if [ "${{ matrix.otp }}" = "29" ]; then
+            builder_image=$(grep '^ARG BUILDER_IMAGE_OTP29=' devops/docker/Dockerfile | sed 's/ARG BUILDER_IMAGE_OTP29=//')
+            {
+              echo "build-args<<EOF"
+              echo "BUILDER_IMAGE=$builder_image"
+              echo "OTP_LINE=29"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@v7
@@ -134,6 +155,7 @@ jobs:
           context: .
           file: devops/docker/Dockerfile
           platforms: linux/${{ matrix.arch }}
+          build-args: ${{ steps.otp.outputs.build-args }}
           labels: org.opencontainers.image.source=https://github.com/deployex/deployex
           outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
 
@@ -145,7 +167,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: digests-${{ matrix.arch }}
+          name: digests-otp${{ matrix.otp }}-${{ matrix.arch }}
           path: /tmp/digests/*
           if-no-files-found: error
           retention-days: 1
@@ -157,11 +179,23 @@ jobs:
     permissions:
       packages: write
       id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        otp: [28, 29]
+        # otp 28 keeps the untagged names every existing installer/compose/doc already
+        # pulls - the image existed before this otp dimension did, with no suffix. otp 29
+        # is new, so it gets one.
+        include:
+          - otp: 28
+            tag_suffix: ""
+          - otp: 29
+            tag_suffix: "-otp29"
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: /tmp/digests
-          pattern: digests-*
+          pattern: digests-otp${{ matrix.otp }}-*
           merge-multiple: true
 
       - uses: docker/setup-buildx-action@v4
@@ -176,16 +210,18 @@ jobs:
         id: manifest
         working-directory: /tmp/digests
         run: |
-          TAG="${{ github.ref_name }}"
+          TAG="${{ github.ref_name }}${{ matrix.tag_suffix }}"
+          LATEST="latest${{ matrix.tag_suffix }}"
           docker buildx imagetools create \
             -t ${{ env.IMAGE_NAME }}:$TAG \
-            -t ${{ env.IMAGE_NAME }}:latest \
+            -t ${{ env.IMAGE_NAME }}:$LATEST \
             $(printf "${{ env.IMAGE_NAME }}@sha256:%s " *)
           digest=$(docker buildx imagetools inspect ${{ env.IMAGE_NAME }}:$TAG --format '{{json .}}' | jq -r '.manifest.digest')
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Inspect the published manifest
-        run: docker buildx imagetools inspect ${{ env.IMAGE_NAME }}:${{ github.ref_name }}
+        run: docker buildx imagetools inspect ${{ env.IMAGE_NAME }}:${{ steps.manifest.outputs.tag }}
 
       # Pinned by commit: this job holds id-token: write and packages: write.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

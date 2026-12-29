@@ -166,6 +166,20 @@ jobs:
             esac
           done
 
+      - name: Docker builder image for otp29 matches the OTP 29 toolchain
+        run: |
+          ERLANG_VERSION=$(grep '^erlang ' devops/releases/otp-29/.tool-versions | awk '{print $2}')
+          ELIXIR_VERSION=$(grep '^elixir ' devops/releases/otp-29/.tool-versions | awk '{print $2}' | sed 's/-otp-29$//')
+          EXPECTED_PREFIX="hexpm/elixir:${ELIXIR_VERSION}-erlang-${ERLANG_VERSION}-"
+          BUILDER_IMAGE=$(grep '^ARG BUILDER_IMAGE_OTP29=' devops/docker/Dockerfile | sed 's/ARG BUILDER_IMAGE_OTP29=//')
+          case "$BUILDER_IMAGE" in
+            "$EXPECTED_PREFIX"*) ;;
+            *)
+              echo "::error file=devops/docker/Dockerfile::BUILDER_IMAGE_OTP29 ($BUILDER_IMAGE) does not match the OTP 29 toolchain pinned in devops/releases/otp-29/.tool-versions (erlang $ERLANG_VERSION, elixir $ELIXIR_VERSION). releases.yaml builds the published image's otp29 variant from this ARG, and the same ERTS-match requirement applies to it. Bump BUILDER_IMAGE_OTP29 to a hexpm/elixir tag starting with $EXPECTED_PREFIX."
+              exit 1
+              ;;
+          esac
+
       - name: Setup BEAM
         id: beam
         uses: erlef/setup-beam@v1

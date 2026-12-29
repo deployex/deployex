@@ -1,6 +1,14 @@
 # CHANGELOG (1.x.x)
 
+## 1.2.3 🚀 (2026-12-29)
+
+### Enhancements
+ * [`PULL-PLACEHOLDER`](https://github.com/deployex/deployex/pull/PLACEHOLDER) Publish an OTP 29 variant of the container image, `ghcr.io/deployex/deployex:<tag>-otp29` and `:latest-otp29`, alongside the existing OTP 28 one (`:<tag>` / `:latest`, unchanged). The published image previously only matched OTP 28's toolchain (`devops/docker/Dockerfile`'s `BUILDER_IMAGE` default), so a team already building their own release on OTP 29 could not pull it and had to build DeployEx from source themselves, matching that OTP, just to use the container path at all
+
 ## 1.2.2 🚀 (2026-12-28)
+
+### Backwards incompatible changes
+ * [`PULL-526`](https://github.com/deployex/deployex/pull/526) `releases.yaml` no longer checks out the previous released tag to build alongside this one, which used to bake a hot-upgrade appup into every ordinary release by default. An already-released tag's own frozen `mix.lock` can't be fixed by retagging `main` onto it, which is exactly what broke this release's build three times chasing an unrelated Tailwind TLS issue. `hot_upgrade.yaml` already builds a hot-upgrade artifact for an explicit version pair on request; that is now the only way to get one, since ordinary releases ship with no appup baked in
 
 ### Enhancements
  * [`PULL-522`](https://github.com/deployex/deployex/pull/522) Add Node.js as a supported language

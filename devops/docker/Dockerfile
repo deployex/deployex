@@ -1,13 +1,20 @@
 # DeployEx in a container. It is built from the source in the build context, so it works
 # on amd64 and arm64, and runs the applications it manages inside the same container.
-# The erlang/elixir pair has to match devops/releases/otp-28/.tool-versions exactly: a hot
-# upgrade refuses a release whose bundled ERTS version differs from the one this image runs,
-# even a patch release of the same OTP line, see .github/workflows/pr-ci.yaml for the check
-# that keeps the two in sync.
+# The erlang/elixir pair has to match devops/releases/otp-<OTP_LINE>/.tool-versions exactly:
+# a hot upgrade refuses a release whose bundled ERTS version differs from the one this image
+# runs, even a patch release of the same OTP line, see .github/workflows/pr-ci.yaml for the
+# check that keeps the two in sync.
 ARG BUILDER_IMAGE=hexpm/elixir:1.19.7-erlang-28.5.0.11-ubuntu-noble-20261214
+# Not read by this Dockerfile's own build - only by releases.yaml, which greps it out to
+# build the published image's OTP-29 variant: --build-arg BUILDER_IMAGE=<this>
+# --build-arg OTP_LINE=29. Kept here, next to the OTP-28 default above, so both have one
+# place to stay pinned to their matching devops/releases/otp-*/.tool-versions.
+ARG BUILDER_IMAGE_OTP29=hexpm/elixir:1.20.5-erlang-29.2.1-ubuntu-noble-20261214
 ARG RUNNER_IMAGE=ubuntu:24.04
+ARG OTP_LINE=28
 
 FROM ${BUILDER_IMAGE} AS builder
+ARG OTP_LINE
 RUN apt-get update -y && apt-get install -y build-essential git libcap-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
@@ -34,7 +41,7 @@ RUN exec_port=$(find _build/prod/rel/deployex/lib/erlexec-*/priv/exec-port) \
 RUN mkdir /release && tar -xzf "$(ls -t _build/prod/deployex-*.tar.gz | head -1)" -C /release
 # Certificates for the TLS distribution between DeployEx and the applications. They are
 # made when the image is built, which is enough for a trial: mount real ones in production
-RUN mkdir /certs && cd /certs && MIX_ENV=dev elixir /src/devops/scripts/certificates/otp-28/tls-distribution-certs
+RUN mkdir /certs && cd /certs && MIX_ENV=dev elixir /src/devops/scripts/certificates/otp-${OTP_LINE}/tls-distribution-certs
 
 FROM ${RUNNER_IMAGE}
 # postgresql-client is here for the applications' pre-commands, not for DeployEx itself: an
